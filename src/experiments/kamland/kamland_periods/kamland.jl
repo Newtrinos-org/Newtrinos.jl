@@ -194,9 +194,6 @@ function get_assets(physics, ds = DATASETS.periods2013)
        sites = vcat(ex.sites, "WORLD"), layers, mesh_flux = physics.flux.flux_on_mesh(mesh.E_nu_mesh))
 end
 
-"Assets with the flux on the IBD integration mesh attached (the setup reads the flux tables, so compute it once)."
-# with_mesh_flux(physics, a) = merge(a, (; mesh_flux = physics.flux.flux_on_mesh(assets.E_nu_mesh)))
-
 "Expected reactor events per period (vectors of 17 bins): IBD folding, oscillations, resolution, energy scale and
 selection efficiency."
 function reactor_events(params, physics, assets; ε = zero(eltype(params.Δm²₂₁)))
