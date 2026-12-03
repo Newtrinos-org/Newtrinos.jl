@@ -145,7 +145,8 @@ Composite targets (see `TARGETS`) sum the nuclei per nucleon, `Σᵢ nᵢ Aᵢ �
 file does not have (a masked cell: mostly below a threshold or a forbidden channel such as νp CCQE)
 adds nothing to the sum, and neither does a cell the member generator does not predict. Where no
 cell is left (e.g. energies outside the grid), the weight is 1. keystone's INEL is RES + DIS + COH, so
-these processes are reweighted together, with the ratio of their sums.
+these processes are reweighted together, with the ratio of their sums: an event of any of them gets the
+same weight, for a member and for a generator from the table alike.
 
 # Fields
 - `file::String`: the exported model (`keystone.export_model`).
@@ -230,7 +231,8 @@ function get_weights(cfg::KeystoneXsec)
                 push!(terms, (cell, f))
             end
             if !isnothing(gen)
-                den = current === :NC ? gen.NC[b] : sum(getfield(gen, p)[b] for p in ps)
+                # all generator processes of the keystone processes in the numerator (INEL = RES + DIS + COH)
+                den = current === :NC ? gen.NC[b] : sum(getfield(gen, p)[b] for p in PROCESSES if KEYSTONE_PROCESS[p] in kps)
             end
             # no keystone or generator value: weight 1
             isempty(terms) || !(den > 0) ? (Tuple{Int, Float64}[], 0.0) : (terms, den)

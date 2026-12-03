@@ -128,6 +128,12 @@ end
         g = X.generator_sigma(:G18_10a_02_11a, :C, :numu, false, :CC)
         σg = X.at_energies(tab.E, g.QE, [sqrt(2.0)])[1]
         @test xs.weights([1.5]; target = :C, generator = :G18_10a_02_11a, process = :QE, kw...)(p) ≈ [σ[1] / σg]
+        # keystone's INEL covers RES + DIS + COH: for a table generator each of them gets the ratio of the sums
+        den = sum(X.at_energies(tab.E, getfield(g, q), [sqrt(2.0)])[1] for q in (:RES, :DIS, :COH))
+        for q in (:RES, :DIS, :COH)
+            @test xs.weights([1.5]; target = :C, generator = :G18_10a_02_11a, process = q, kw...)(p) ≈ [σ[3] / den]
+        end
+        @test xs.weights([1.5, 1.5]; target = :C, generator = :G18_10a_02_11a, process = [:RES, :DIS], kw...)(p) ≈ fill(σ[3] / den, 2)
         # ForwardDiff through the weights
         f(x) = sum(xs.weights(E; target = :CH, generator = :G18_10a_02_11a, kw...)(merge(p, (keystone_pc1 = x[1], keystone_pc2 = x[2]))))
         grad = ForwardDiff.gradient(f, [0.1, -0.2])
