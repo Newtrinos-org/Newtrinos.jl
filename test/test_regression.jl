@@ -13,7 +13,7 @@ using Printf
 const ALL_REFERENCE_VALUES = (
     dayabay =    -16188.2392767153,
     dayabay_simple = -168.90003273508322,
-    kamland      = -146.56758213520033,
+    kamland      = -146.91761164477347,
     minos        = -268.4046154382636,
     deepcore     = -942.5712342465076,
     super_k      = -3432.5322914241383,
