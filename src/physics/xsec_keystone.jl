@@ -152,17 +152,42 @@ same weight, for a member and for a generator from the table alike.
 - `file::String`: the exported model (`keystone.export_model`).
 - `state::Symbol = :posterior`: `:posterior` or `:prior`.
 - `members::Dict{Symbol, String}`: Newtrinos generator names → keystone member labels.
+- `variance_fraction::Union{Nothing, Float64} = nothing`: keep only the leading modes that explain at
+  least this fraction of the total variance of `z` (from the stored eigenvalues, e.g. `0.99`). `nothing`
+  keeps all stored modes. The file only has the modes of its own cutoff (`variance_fraction` attribute,
+  99.9 % in the standard export), so a larger fraction than that is an error.
 """
 @kwdef struct KeystoneXsec <: XsecModel
     file::String
     state::Symbol = :posterior
     members::Dict{Symbol, String} = Dict{Symbol, String}()
+    variance_fraction::Union{Nothing, Float64} = nothing
 end
 
 KeystoneXsec(file::AbstractString; kwargs...) = KeystoneXsec(; file = String(file), kwargs...)
 
 keystone_pc_names(K::Integer) = Tuple(Symbol("keystone_pc$k") for k in 1:K)
-keystone_pc_names(cfg::KeystoneXsec) = keystone_pc_names(size(load_keystone_model(cfg.file; state = cfg.state).modes, 2))
+"""
+    n_modes(cfg::KeystoneXsec, m::KeystoneModel) -> Int
+
+Number of modes kept: all stored ones, or the fewest whose eigenvalues sum to at least
+`cfg.variance_fraction` of the total variance.
+"""
+function n_modes(cfg::KeystoneXsec, m::KeystoneModel)
+    K = size(m.modes, 2)
+    f = cfg.variance_fraction
+    isnothing(f) && return K
+    0 < f <= 1 || throw(ArgumentError("variance_fraction must be in (0, 1], got $f"))
+    λ = max.(m.eigenvalues, 0.0)
+    kept = findfirst(>=(f), cumsum(λ) ./ sum(λ))
+    if isnothing(kept) || kept > K
+        throw(ArgumentError("variance_fraction = $f needs more modes than the $K stored in $(cfg.file) " *
+            "(they explain $(round(sum(λ[1:K]) / sum(λ); digits = 5)) of the variance)"))
+    end
+    kept
+end
+
+keystone_pc_names(cfg::KeystoneXsec) = keystone_pc_names(n_modes(cfg, load_keystone_model(cfg.file; state = cfg.state)))
 
 function get_params(cfg::KeystoneXsec)
     pcs = keystone_pc_names(cfg)
@@ -189,7 +214,7 @@ ignored for NC. If the generator has no MEC, the keystone MEC cross section goes
 """
 function get_weights(cfg::KeystoneXsec)
     m = load_keystone_model(cfg.file; state = cfg.state)
-    pcs = keystone_pc_names(size(m.modes, 2))
+    pcs = keystone_pc_names(n_modes(cfg, m))
     @info "KeystoneXsec configured" file=cfg.file state=cfg.state n_cells=length(m.mean) n_modes=length(pcs) members=m.member_labels
     centres = sqrt.(m.edges[1:end-1] .* m.edges[2:end])
     tabE = load_table().E

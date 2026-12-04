@@ -87,6 +87,20 @@ end
             axes = ["energy", "xi", "w_lc"], mean = μ, modes = L, member_z = hcat(zA, zB)))
     end
 
+    @testset "variance_fraction" begin
+        λ = vec(sum(abs2, L; dims = 1))
+        f1 = λ[1] / sum(λ)
+        xs1 = X.configure(X.KeystoneXsec(file; members = Dict(:genA => "A"), variance_fraction = f1 - 1e-9))
+        @test keys(xs1.params) == (:keystone_pc1,)
+        xs2 = X.configure(X.KeystoneXsec(file; members = Dict(:genA => "A"), variance_fraction = 1.0))
+        @test keys(xs2.params) == (:keystone_pc1, :keystone_pc2)
+        # truncated weights use the leading mode only
+        kw = (flavour = :numu, anti = false, current = :CC, target = :C, generator = :genA, process = :QE)
+        z = μ .+ 0.5 .* L[:, 1]
+        @test xs1.weights([1.5]; kw...)((keystone_pc1 = 0.5,)) ≈ [exp(z[1] - zA[1])]
+        @test_throws ArgumentError X.configure(X.KeystoneXsec(file; variance_fraction = 1.5))
+    end
+
     @testset "weights" begin
         xs = X.configure(X.KeystoneXsec(file; members = Dict(:genA => "A")))
         p = xs.params
