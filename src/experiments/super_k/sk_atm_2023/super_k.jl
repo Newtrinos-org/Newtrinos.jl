@@ -40,7 +40,7 @@ function default_physics()
     (; osc, atm_flux, earth_layers, xsec)
 end
 
-function configure(physics=default_physics(); analysis_mask = :none)
+function configure(physics=default_physics(); analysis_mask = :default)
     physics = (;physics.osc, physics.atm_flux, physics.earth_layers, physics.xsec)
     assets = get_assets(physics; analysis_mask)
     return SuperKAtm(
@@ -678,7 +678,7 @@ function xsec_setup(physics, E)
     (; σ0, w)
 end
 
-function get_assets(physics; datadir = @__DIR__, analysis_mask = :none)
+function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     @info "Loading Super-K Data"
 
     bininfo = CSV.read(joinpath(datadir, "bins/sk_2023_BinInfo.txt"), DataFrame; delim=' ', ignorerepeated=true, comment="#", header=false);
@@ -760,11 +760,12 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :none)
     data = CSV.read(joinpath(datadir, "bins/sk_2023_Data.txt"), DataFrame; delim=' ', ignorerepeated=true, comment="#", header=false)
     observed_all = round.(data.Column1);
 
-    # Bins used in the likelihood. :none (default) uses all 930 bins. :default is the former hand-picked mask
-    # (bins 1:20, 571:590, 621:630: lowest-momentum rows of SK-I-III e-like 0-decay-e, SK-IV-V ν̄e-like 0n/1n),
-    # needed with data release v1 and the spectrum-double-counting response; with v2 and the deconvolved response
-    # the fit describes these bins (0.74 deviance/bin) at Δllh = -3.4 on the others. A Bool vector of length 930
-    # is used as given.
+    # Bins used in the likelihood. :default (default) drops 50 bins (1:20, 571:590, 621:630: the lowest-momentum
+    # rows, logP 2.0-2.6, of SK-I-III e-like 0-decay-e and SK-IV-V ν̄e-like 0n/1n); :none uses all 930 bins; a Bool
+    # vector of length 930 is used as given. With data release v2 and the deconvolved response the fit describes
+    # these bins (0.74 deviance/bin), but they carry ~40% of the expected δCP sensitivity (δCP moves νe and ν̄e there
+    # by several % in opposite directions, nearly flat in zenith) without SK's low-energy systematics: with :none the
+    # profiled Δχ²(δCP) reaches ~9 (−2Δ log posterior; SK θ13-constrained NO: 5.6), with :default ~6.
     analysis_mask = if analysis_mask === :default
         mask = trues(930)
         mask[1:20] .= false
