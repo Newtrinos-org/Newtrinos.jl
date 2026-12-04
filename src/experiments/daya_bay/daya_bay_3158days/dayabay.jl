@@ -441,7 +441,7 @@ function get_params(datadir = @__DIR__)
         eff_eres_AD34,
         lsnl_pull,
         iav_offdiag_scale,
-         reactor_thermal_power_scale,
+        reactor_thermal_power_scale,
         neq_scale_R1,
         neq_scale_R2,
         neq_scale_R3,
@@ -804,47 +804,20 @@ end
 function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
     df_exp = assets.df_exp
     detector_list = assets.detector_list
-
     n_protons = get_proton_number(datadir)
-
     iav_func = get_iav_matrix(datadir)
     lsnl = get_lsnl_correction(datadir)
-
     nominal_thermal_power = assets.nominal_thermal_power
-
-
     osc = physics.osc
-    xsec = physics.xsec.xsec
-    
     coarse_binning = assets.coarse_binning
-    coarse_binning_c = assets.coarse_binning_c
-    coarse_bin_width = assets.coarse_bin_width
     fine_binning_Edep = assets.fine_binning_Edep
     fine_binning_Edep_c = assets.fine_binning_Edep_c
 
-    # IBD integration as in the official model: in each deposited energy bin a two-fold Gauss-Legendre quadrature
-    # over Edep (order 5) and the positron angle cosθ ∈ [-1, 1] (order 3), with exact kinematics Eν(Edep, cosθ),
-    # the first order cross section dσ/dcosθ and the Jacobian dEν/dEdep
-    gl5 = ([-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831, 0.9061798459386640],
-           [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891])
-    gl3 = ([-0.7745966692414834, 0.0, 0.7745966692414834], [0.5555555555555556, 0.8888888888888888, 0.5555555555555556])
-    NQ = length(gl5[1]) * length(gl3[1])
-    NFc = length(fine_binning_Edep_c)
-    E_nu_mesh = zeros(NQ, NFc)
-    integral_weights = zeros(NQ, NFc)
-    for i in 1:NFc
-        lo, hi = fine_binning_Edep[i], fine_binning_Edep[i+1]
-        q = 0
-        for (ξ, wE) in zip(gl5...), (c, wc) in zip(gl3...)
-            q += 1
-            Edep = (lo + hi) / 2 + (hi - lo) / 2 * ξ
-            Enu = physics.xsec.Enu(Edep, c)
-            E_nu_mesh[q, i] = Enu
-            integral_weights[q, i] = (hi - lo) / 2 * wE * wc * xsec(Enu, c) * physics.xsec.jacobian(Enu, Edep, c)
-        end
-    end
-    E_nu_mesh = vec(E_nu_mesh)
-    integral_weights = vec(integral_weights)
+    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, fine_binning_Edep)
+    E_nu_mesh = mesh.E_nu_mesh
+    integral_weights = mesh.integral_weights
+    NQ = mesh.NQ
+    NFc = mesh.NFc
     E_nu_GeV = E_nu_mesh ./ 1e3
     NF = length(E_nu_mesh)
     lsnl_mask = fine_binning_Edep[1:end-1] .>= lsnl_min_energy - 1e-9
@@ -891,7 +864,6 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
 
         ad_idx = findfirst(df_exp[!, "AD"] .== "AD$(AD)")
         L = collect(df_exp[ad_idx, [:R1, :R2, :R3, :R4, :R5, :R6]])
-        L_km = L ./ 1e3
         L2 = 4 * pi .* L.^2;
         n_p = n_protons["AD$(AD)"]
 
