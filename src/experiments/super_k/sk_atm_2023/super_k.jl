@@ -40,9 +40,9 @@ function default_physics()
     (; osc, atm_flux, earth_layers, xsec)
 end
 
-function configure(physics=default_physics())
+function configure(physics=default_physics(); analysis_mask = :none)
     physics = (;physics.osc, physics.atm_flux, physics.earth_layers, physics.xsec)
-    assets = get_assets(physics)
+    assets = get_assets(physics; analysis_mask)
     return SuperKAtm(
         physics = physics,
         params = get_params(),
@@ -471,6 +471,18 @@ function _build_R_from_params(MC_component, logE_grid, cosZ_grid, energy_params,
 end
 
 
+# Divide each channel's response (n_bins, n_E, n_cz) by its nominal unoscillated rate spectrum on the grid,
+# Φ × E² × σ/E as in calc_weights (ντ: as full νμ → ντ appearance, the convention of the NoOsc ντ MC;
+# NC: ν and ν̄ of both flavours). Grid cells without rate (below threshold) get zero response.
+function _deconvolve_R(R_3d, flux, σ0, E)
+    s = (length(E), size(first(R_3d), 3))
+    F = NamedTuple(k => reshape(getproperty(flux, k), s) .* E .* E for k in (:nue, :numu, :nuebar, :numubar))
+    S0 = (nue = F.nue .* σ0.nue, numu = F.numu .* σ0.numu, nuebar = F.nuebar .* σ0.nuebar, numubar = F.numubar .* σ0.numubar,
+          nutau = F.numu .* σ0.nutau .+ F.numubar .* σ0.nutaubar,
+          nunc = (F.nue .+ F.numu) .* σ0.nc .+ (F.nuebar .+ F.numubar) .* σ0.nc_anti)
+    NamedTuple(k => R_3d[k] .* reshape(ifelse.(S0[k] .> 0, 1 ./ max.(S0[k], floatmin(Float64)), 0.0), 1, s...) for k in keys(R_3d))
+end
+
 function contract_R(R_flat, weighted_flux)
     # R_flat is (n_bins, n_E*n_cz), weighted_flux is (n_E, n_cz)
     R_flat * vec(weighted_flux)
@@ -666,16 +678,14 @@ function xsec_setup(physics, E)
     (; σ0, w)
 end
 
-function get_assets(physics; datadir = @__DIR__)
+function get_assets(physics; datadir = @__DIR__, analysis_mask = :none)
     @info "Loading Super-K Data"
 
     bininfo = CSV.read(joinpath(datadir, "bins/sk_2023_BinInfo.txt"), DataFrame; delim=' ', ignorerepeated=true, comment="#", header=false);
     rename!(bininfo, [:Sample, :logPMin, :logPMax, :CosZMin, :CosZMax]);
-    bad_entries = findall(bininfo.CosZMin .> bininfo.CosZMax)
-
-    bininfo[bad_entries[1], :].CosZMax = 0.0
-    bininfo[bad_entries[2], :].CosZMax = 0.0
-    bininfo[bad_entries[3], :].CosZMax = 1.0    
+    # Data release v1 had three bins with a wrong upper CosZ edge (sk1-5_upmu_thru_*, and
+    # sk4-5_fc_subgev_1ring_numubarlike at LogP 3.0-3.2), which had to be patched here; v2 fixes them.
+    @assert all(bininfo.CosZMin .< bininfo.CosZMax) "Super-K BinInfo has bins with CosZMin >= CosZMax; data release v2 (DOI 10.5281/zenodo.23934639) required"
 
     masks = (
         fc = occursin.("_fc_", bininfo.Sample),
@@ -750,16 +760,23 @@ function get_assets(physics; datadir = @__DIR__)
     data = CSV.read(joinpath(datadir, "bins/sk_2023_Data.txt"), DataFrame; delim=' ', ignorerepeated=true, comment="#", header=false)
     observed_all = round.(data.Column1);
 
-    # Mask out lowest momentum bins (logP=[2.0, 2.4]) — these have unreliable
-    # reweighting at the detector threshold edge
-    #analysis_mask = .!(bininfo.logPMin .== 2.0 .&& bininfo.logPMax .== 2.4)
-
-    mask = ones(930)
-    mask[1:20] .= 0
-    #mask[501:510] .= 0
-    mask[571:590] .= 0
-    mask[621:630] .= 0
-    analysis_mask = Bool.(mask)
+    # Bins used in the likelihood. :none (default) uses all 930 bins. :default is the former hand-picked mask
+    # (bins 1:20, 571:590, 621:630: lowest-momentum rows of SK-I-III e-like 0-decay-e, SK-IV-V ν̄e-like 0n/1n),
+    # needed with data release v1 and the spectrum-double-counting response; with v2 and the deconvolved response
+    # the fit describes these bins (0.74 deviance/bin) at Δllh = -3.4 on the others. A Bool vector of length 930
+    # is used as given.
+    analysis_mask = if analysis_mask === :default
+        mask = trues(930)
+        mask[1:20] .= false
+        mask[571:590] .= false
+        mask[621:630] .= false
+        mask
+    elseif analysis_mask === :none
+        trues(930)
+    else
+        @assert analysis_mask isa AbstractVector{Bool} && length(analysis_mask) == 930 "analysis_mask: :default, :none or a Bool vector of length 930"
+        BitVector(analysis_mask)
+    end
 
     observed = observed_all[analysis_mask];
 
@@ -805,22 +822,30 @@ function get_assets(physics; datadir = @__DIR__)
         MC[key], loge_grid, cz_grid,
         energy_params[key], vmf_params[key]) for key in keys(MC))
 
-    R = flatten_R(R_3d)
-
-
     xsec = xsec_setup(physics, E_mid)
 
-    # Reference of the MC: SK's best fit (SK atm 2023 paper) with the module's default physics (standard 3ν, nominal
-    # HKKM flux, NEUT cross sections), independent of the configured physics (BSM, shared flux or cross-section models)
+    # Reference of the MC: SK's best fit with the module's default physics (standard 3ν, nominal HKKM flux, NEUT
+    # cross sections), independent of the configured physics (BSM, shared flux or cross-section models). The released
+    # NO/IO MC uses the θ13-constrained best fits (data release v2 README): Δm²₃₂ = 2.4e-3 eV², sin²θ₂₃ = 0.45,
+    # δCP = 4.5379, sin²θ₁₃ = 0.022 (chi2/sk_2023_q13-constrained_no.txt). The response matrices describe the
+    # unoscillated MC, so they are deconvolved with the unoscillated spectrum of this reference.
     ref = default_physics()
+    ref_flux = ref.atm_flux.nominal_flux(E_mid, cz_midpoints)
+    ref_xsec = xsec_setup(ref, E_mid)
+
+    # The fitted energy/cosZ pdfs are the *event* distributions of each bin (they already contain flux × σ);
+    # calc_weights contracts R with flux × σ × P. Dividing by the nominal unoscillated rate spectrum makes the
+    # nominal contraction return the event distribution itself instead of counting the spectrum twice.
+    R = flatten_R(_deconvolve_R(R_3d, ref_flux, ref_xsec.σ0, E_mid))
+
     params_nominal = Newtrinos.get_params(ref)
-    @reset params_nominal.Δm²₃₁ = 2.475e-3
+    @reset params_nominal.Δm²₃₁ = 2.4e-3 + params_nominal.Δm²₂₁
     @reset params_nominal.θ₂₃ = asin(sqrt(0.45))
-    @reset params_nominal.θ₁₃ = asin(sqrt(0.02))
-    @reset params_nominal.δCP = -1.89
+    @reset params_nominal.θ₁₃ = asin(sqrt(0.022))
+    @reset params_nominal.δCP = 4.5379
     ref_layers = ref.earth_layers.compute_layers()
-    ref_assets = (; R, flux_nominal = ref.atm_flux.nominal_flux(E_mid, cz_midpoints), flux_solar_ratio, nominal_layers = ref_layers,
-                  loge_grid, cz_grid, cz_midpoints, xsec = xsec_setup(ref, E_mid))
+    ref_assets = (; R, flux_nominal = ref_flux, flux_solar_ratio, nominal_layers = ref_layers,
+                  loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
     nominal_weights = calc_weights(params_nominal, ref_assets, ref)
 
     # Build energy groups for reco bin overlap energy scale method

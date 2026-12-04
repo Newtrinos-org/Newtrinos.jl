@@ -9,6 +9,26 @@
 // ----------------------------------------------------------------------------
 
 
+// Changelog, v2 [2026-11-03]
+
+Corrections to the MC summary statistics and bin definitions in `bins/`, and
+trimmed chi2 tables. Data counts are unchanged.
+
+- MC counts include events previously omitted from some bins (+0.09% total,
+  at most ~1% in any bin). MCTotal now equals the sum over neutrino types.
+- MC averages, RMS values and quantiles are recomputed. Energy quantiles no
+  longer carry a bias from linear binning, which mainly affected the
+  PC and Upmu samples.
+- Three bins had an incorrect upper CosZ edge (sk1-5_upmu_thru_*: now 0.0;
+  sk4-5_fc_subgev_1ring_numubarlike, LogP 3.0-3.2: now 1.0). Bin edges in
+  the text file are now given to four decimal places.
+- Removed `sk_2023_MCTotal.txt` from `normal/` and `inverted/`; these
+  duplicated `sk_2023_MCTotalNO.txt` and `sk_2023_MCTotalIO.txt`.
+- chi2 listings now start at Delta m^2 = 1.6e-3 eV^2. Grid nodes at 1.0-1.5e-3
+  (theta13-constrained) and 1.2-1.5e-3 (theta13-free) were removed. These
+  included non-converged fits, previously listed as inf, and otherwise had
+  Delta chi^2 values above 29 throughout. All remaining values are unchanged.
+
 // Overview
 
 This data release accompanies the publication "Atmospheric neutrino oscillation
@@ -25,7 +45,7 @@ sub-directories:
 
 // Bin Information
 
-This section describes the provided bin information. The `bin/` subdirectory
+This section describes the provided bin information. The `bins/` subdirectory
 includes a ROOT file which contains binning information, data, and MC counts
 and MC summary statistics in each bin in the form of several ROOT trees. The
 contents of the ROOT file are also provided as text files within the same
@@ -55,21 +75,21 @@ multi-GeV events, respectively. Since data from the different SK phases are
 divided into different analysis samples, each sample name also lists the range
 of SK phases included in the same, e.g. sk1-5 for SK I, SK II, SK III, SK IV,
 and SK V, or sk4-5 for SK IV and SK V only. The contents of this tree are also
-listed in the `bin/sk_2023_BinInfo.txt` file.
+listed in the `bins/sk_2023_BinInfo.txt` file.
 
 //// Data Counts
 
 Observed atmospheric neutrino data counts in each bin are listed in the
 `DataTree` within the ROOT file. The contents of this tree are also listed in
-the `bin/sk_2023_Data.txt` file.
+the `bins/sk_2023_Data.txt` file.
 
 //// MC Counts and Summary Statistics
 
 MC counts and summary statistics of the true MC energies and directions are
 provided for each true neutrino type in the ROOT trees named `MC*Tree`. The
-information is provided for three oscillation configurations: The best-fit
-oscillation parameters in the normal ordering (NO), the best-fit oscillation
-parameters in the inverted ordering (IO), and without oscillations (NoOsc).
+information is provided for three oscillation configurations: The
+theta13-constrained best-fit oscillation parameters in the normal (NO) and
+inverted (IO) orderings, and without oscillations (NoOsc).
 
 The following summary statistics are provided for both the true neutrino
 energies and directions (cosine zenith angle) of MC events in each bin:
@@ -78,18 +98,21 @@ approximately correspond to -2, -1, 0, +1, and +2 sigma deviations from the
 median.
 
 The ROOT tree MC information is duplicated in the text files found under the
-`bin/[normal,inverted,unoscillated]` subdirectories, corresponding to the three
+`bins/[normal,inverted,unoscillated]` subdirectories, corresponding to the three
 oscillation scenarios.
 
 
 // Chisquare Information
 
-This section describes the provided chisquare information. We provide listings
-of the relative chisquare values with respect to the global best-fit point in
-the normal ordering. The listings are provided as text files: The first columns
-correspond to the oscillation parameters at each grid point, while the final
-column lists the chisquare value. Chisquare values are provided for both the
-theta13-free and theta13-constrained analyses.
+We provide listings of the relative chisquare values with respect to the
+best-fit point in each ordering. The listings are provided as text files: The
+first columns correspond to the oscillation parameters at each grid point,
+while the final column lists the chisquare value. Chisquare values are provided
+for both the theta13-free and theta13-constrained analyses. Adding 5.2283 for
+the theta13-free and 5.6905 for the theta13-constrained inverted ordering chi2
+values place the inverted values with respect to the best fit in the normal
+ordering.  The convention used is delta_m^2_{32} for the normal ordering, and
+|delta_m^2_{31}| for the inverted ordering.
 
 ROOT files containing the 1D delta chisquare profiles for delta CP, and 2D
 delta chisquare profiles for allowed values of delta m^2 versus sin2 theta23 at
