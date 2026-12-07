@@ -19,6 +19,13 @@ import ..Newtrinos
     plot::Function
 end
 
+"""
+Cross-section model of the MINOS simulation (NEUGEN3, approximated by its successor GENIE 2.12 without MEC)
+and the target (steel), for reweighting with `physics.xsec.weights`.
+"""
+const XSEC_GENERATOR = :GENIE2_12
+const XSEC_TARGET = :Fe
+
 function default_physics()
     osc = Newtrinos.osc.configure()
     xsec = Newtrinos.xsec.configure()
@@ -117,6 +124,10 @@ function get_assets(physics; datadir = @__DIR__, detectors::Symbol = :FD)
     TotalNCCovar = (x->reshape(x, fill(Int(sqrt(length(x))), 2)...))(read(h5file["TotalNCCovar"]))
     close(h5file)
 
+    # cross-section weight closures per channel and true-energy component
+    xsec_weights = Dict(ch => component_weights(physics, ch_data[ch].smearings.E) for ch in channels)
+    ch_data = Dict(ch => merge(d, (xsec_weights = xsec_weights[ch],)) for (ch, d) in ch_data)
+
     joint(ch) = vcat(ch_data["FD"*ch].observed, ch_data["ND"*ch].observed)
     assets = (
         ch_data = ch_data,
@@ -139,30 +150,38 @@ end
 # expected joint [FD; ND] spectrum and its covariance (release convention: FD bins first)
 joint_expected(params, physics, channel, assets) =
     vcat(get_expected_per_channel(params, physics, assets.ch_data["FD"*channel]),
-         get_expected_per_channel(params, physics, assets.ch_data["ND"*channel])) * physics.xsec.scale(:any, Symbol(channel), params)
+         get_expected_per_channel(params, physics, assets.ch_data["ND"*channel]))
 function joint_covariance(μ, channel, assets)
     V = (μ * μ') .* (channel == "CC" ? assets.TotalCCCovar : assets.TotalNCCovar) + diagm(μ)
     (V + V') / 2
 end
 
+"""
+Cross-section weight closures (`params -> w`, scalar or vector over the true energies `E`) of the true-energy
+components of a channel: νμ CC, NC (from νμ), beam νe CC, appeared νe and ντ CC.
+"""
+function component_weights(physics, E)
+    w(flavour, current) = physics.xsec.weights(E; flavour, anti = false, current, target = XSEC_TARGET, generator = XSEC_GENERATOR)
+    (NuMu = w(:numu, :CC), TrueNC = w(:numu, :NC), BeamNue = w(:nue, :CC), AppNue = w(:nue, :CC), AppNuTau = w(:nutau, :CC))
+end
+
 function get_expected_per_channel(params, physics, assets)
-    # Minos baseline:
     s = assets.smearings
+    w = map(f -> f(params), assets.xsec_weights)
     p = physics.osc.osc_prob(s.E, [assets.L], params)
-    NuMu = s.NuMu * p[:,[1],2,2]
-    TrueNC = s.TrueNC * dropdims(sum(p[:,[1],2,1:3], dims=3), dims=3)
-    BeamNue = s.BeamNue * p[:,[1],1,1]
-    AppNue = s.AppNue * p[:,[1],2,1]
-    AppNuTau = s.AppNuTau * p[:,[1],2,3]
-    dropdims(NuMu + TrueNC + BeamNue + AppNue + AppNuTau, dims=2)
+    s.NuMu * (p[:, 1, 2, 2] .* w.NuMu) .+
+    s.TrueNC * (vec(sum(p[:, 1, 2, 1:3], dims = 2)) .* w.TrueNC) .+
+    s.BeamNue * (p[:, 1, 1, 1] .* w.BeamNue) .+
+    s.AppNue * (p[:, 1, 2, 1] .* w.AppNue) .+
+    s.AppNuTau * (p[:, 1, 2, 3] .* w.AppNuTau)
 end
 
 function forward_model_per_channel(params, physics, channel, assets)
    
     observed_far = assets.ch_data["FD"*channel].observed
-    expected_far = get_expected_per_channel(params, physics, assets.ch_data["FD"*channel]) * physics.xsec.scale(:any, Symbol(channel), params)
+    expected_far = get_expected_per_channel(params, physics, assets.ch_data["FD"*channel])
     observed_near = assets.ch_data["ND"*channel].observed
-    expected_near = get_expected_per_channel(params, physics, assets.ch_data["ND"*channel]) * physics.xsec.scale(:any, Symbol(channel), params)
+    expected_near = get_expected_per_channel(params, physics, assets.ch_data["ND"*channel])
     
     cov = channel == "CC" ? assets.TotalCCCovar : assets.TotalNCCovar
 

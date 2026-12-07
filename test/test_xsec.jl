@@ -264,4 +264,29 @@ using ForwardDiff
         @test_throws ArgumentError xs.scale(:numu, :CC, p)
     end
 
+    @testset "PostNDScaling" begin
+        xs = Newtrinos.xsec.configure(Newtrinos.xsec.PostNDScaling())
+        @test keys(xs.params) == (:xsec_nue_numu_ratio_nu, :xsec_nue_numu_ratio_nubar, :xsec_nonqe_norm, :xsec_nc_norm)
+        @test all(v -> v == 1.0, values(xs.params))
+        @test keys(Newtrinos.xsec.configure(Newtrinos.xsec.PostNDScaling(nonqe_norm = nothing, nc_norm = nothing)).params) ==
+              (:xsec_nue_numu_ratio_nu, :xsec_nue_numu_ratio_nubar)
+        @test isempty(Newtrinos.xsec.configure(Newtrinos.xsec.PostNDScaling(nue_numu_ratio = nothing, nonqe_norm = nothing, nc_norm = nothing)).params)
+        E = [0.4, 0.8, 1.5, 3.0]
+        kw = (target = :H2O, generator = :NEUT5_4_0)
+        q = merge(xs.params, (xsec_nue_numu_ratio_nu = 1.1, xsec_nue_numu_ratio_nubar = 0.9, xsec_nonqe_norm = 1.2, xsec_nc_norm = 1.3))
+        w(; kwargs...) = xs.weights(E; kw..., kwargs...)(q)
+        @test w(flavour = :numu, anti = false, current = :NC) == 1.3
+        @test w(flavour = :numu, anti = false, current = :CC, process = (:QE,)) == 1.0
+        @test w(flavour = :nue, anti = false, current = :CC, process = (:QE,)) ≈ 1.1
+        @test w(flavour = :nue, anti = true, current = :CC, process = :QE) ≈ 0.9
+        @test w(flavour = :numu, anti = false, current = :CC, process = (:RES, :COH)) ≈ 1.2
+        @test w(flavour = :nue, anti = false, current = :CC, process = (:MEC, :RES, :DIS)) ≈ 1.1 * 1.2
+        @test w(flavour = :numu, anti = false, current = :CC, process = [:QE, :RES, :QE, :DIS]) ≈ [1.0, 1.2, 1.0, 1.2]
+        # QE mixed with other processes: the non-QE share of the generator, between 1 and xsec_nonqe_norm, rising with E
+        wm = w(flavour = :numu, anti = false, current = :CC, process = (:QE, :MEC, :DIS))
+        @test length(wm) == length(E) && all(1.0 .< wm .< 1.2) && issorted(wm)
+        @test w(flavour = :numu, anti = false, current = :CC, process = :all)[end] > w(flavour = :numu, anti = false, current = :CC, process = :all)[1]
+        @test_throws ArgumentError xs.scale(:numu, :CC, q)
+    end
+
 end

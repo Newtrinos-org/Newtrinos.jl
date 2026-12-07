@@ -20,6 +20,8 @@ Subtypes:
 - [`Nominal`](@ref): no cross-section systematics (unit weights, no parameters), for experiments whose
   own module carries the cross-section uncertainties of the publication.
 - [`SimpleScaling`](@ref): global normalization for NC and ``\\nu_\\tau`` CC channels.
+- [`PostNDScaling`](@ref): νe/νμ ratio, non-QE and NC normalisations of near-detector-tuned beam
+  predictions (T2K, NOvA defaults).
 - [`Differential_H2O`](@ref): per-interaction-mode differential scaling for water
   Cherenkov detectors.
 - [`H2O_PCA`](@ref): GENIE-tune-based per-channel PCA shape and normalization
@@ -51,6 +53,28 @@ Provides two nuisance parameters:
 All other flavour/interaction combinations return unit scaling.
 """
 struct SimpleScaling <: XsecModel end
+
+"""
+    PostNDScaling(; nue_numu_ratio = 0.03, nonqe_norm = 0.10, nc_norm = 0.30) <: XsecModel
+
+Cross-section freedom left after a near-detector fit, for beam experiments whose released predictions are
+already tuned to their near detector (T2K, NOvA). Each field is the width of a `Normal(1, σ)` prior, or
+`nothing` to leave the parameter out:
+
+- `nue_numu_ratio`: `xsec_nue_numu_ratio_nu` and `xsec_nue_numu_ratio_nubar` scale the νe (ν̄e) CC cross section
+  relative to νμ (ν̄μ);
+- `nonqe_norm`: `xsec_nonqe_norm` scales the CC processes other than QE; for a set of processes that
+  mixes QE and others the non-QE share is taken from the `generator`'s cross sections (see
+  [`generator_sigma`](@ref));
+- `nc_norm`: `xsec_nc_norm` scales NC.
+
+Weights are relative to the released predictions; the experiment applies them near-detector-constrained.
+"""
+@kwdef struct PostNDScaling <: XsecModel
+    nue_numu_ratio::Union{Nothing, Float64} = 0.03
+    nonqe_norm::Union{Nothing, Float64} = 0.10
+    nc_norm::Union{Nothing, Float64} = 0.30
+end
 
 """
     Differential_H2O <: XsecModel
@@ -208,6 +232,49 @@ function get_weights(cfg::SimpleScaling)
         current === :NC && return params -> params.nc_norm
         flavour === :nutau && return params -> params.nutau_cc_norm
         return params -> one(params.nc_norm)
+    end
+end
+
+function _postnd_widths(cfg::PostNDScaling)
+    w = Pair{Symbol, Float64}[]
+    isnothing(cfg.nue_numu_ratio) || push!(w, :xsec_nue_numu_ratio_nu => cfg.nue_numu_ratio, :xsec_nue_numu_ratio_nubar => cfg.nue_numu_ratio)
+    isnothing(cfg.nonqe_norm) || push!(w, :xsec_nonqe_norm => cfg.nonqe_norm)
+    isnothing(cfg.nc_norm) || push!(w, :xsec_nc_norm => cfg.nc_norm)
+    w
+end
+get_params(cfg::PostNDScaling) = (; (k => 1.0 for (k, _) in _postnd_widths(cfg))...)
+get_priors(cfg::PostNDScaling) = (; (k => Normal(1.0, σ) for (k, σ) in _postnd_widths(cfg))...)
+get_scale(::PostNDScaling) = (args...) -> throw(ArgumentError("PostNDScaling has no scalar `scale`; use `weights`"))
+
+"""
+    get_weights(cfg::PostNDScaling)
+
+`weights(E; flavour, anti, current, target, generator, process = :all)` returns `params -> w`: `xsec_nc_norm` for
+NC; for CC the νe/νμ ratio (νe only) times `xsec_nonqe_norm` for non-QE processes. `w` is a scalar, or a vector
+over `E` for a per-event `process` vector or a set of processes that mixes QE with others.
+"""
+function get_weights(cfg::PostNDScaling)
+    function weights(E; flavour::Symbol, anti::Bool = false, current::Symbol, target = nothing, generator = nothing, process = :all)
+        if current === :NC
+            return isnothing(cfg.nc_norm) ? (params -> 1.0) : (params -> params.xsec_nc_norm)
+        end
+        rname = anti ? :xsec_nue_numu_ratio_nubar : :xsec_nue_numu_ratio_nu
+        ratio = flavour === :nue && !isnothing(cfg.nue_numu_ratio) ? (params -> getproperty(params, rname)) : (params -> 1.0)
+        isnothing(cfg.nonqe_norm) && return ratio
+        if process isa AbstractArray
+            m = Float64.(vec(process) .!== :QE)
+            return params -> ratio(params) .* (1 .+ m .* (params.xsec_nonqe_norm - 1))
+        end
+        ps = process === :all ? PROCESSES : process isa Symbol ? (process,) : process
+        :QE in ps || return params -> ratio(params) * params.xsec_nonqe_norm
+        all(==(:QE), ps) && return ratio
+        # QE mixed with other processes: non-QE share of the generator's cross section
+        gen = generator_sigma(generator, target, flavour, anti, :CC)
+        tabE = load_table().E
+        Ev = collect(Float64, vec(E))
+        tot = at_energies(tabE, sum(getfield(gen, p) for p in ps), Ev)
+        f = ifelse.(tot .> 0, at_energies(tabE, sum(getfield(gen, p) for p in ps if p !== :QE), Ev) ./ max.(tot, 1e-300), 0.0)
+        return params -> ratio(params) .* (1 .+ f .* (params.xsec_nonqe_norm - 1))
     end
 end
 
