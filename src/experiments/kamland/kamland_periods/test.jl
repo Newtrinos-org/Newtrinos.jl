@@ -55,7 +55,7 @@ open("test_output/summary.txt", "w") do io
     @printf io "tan2_theta12         %.3f +%.3f -%.3f | 0.481 +0.092 -0.080\n" t12...
     @printf io "sin2_theta13 (best)  %.3f | 0.010 +0.033 -0.034\n" sin(bf.θ₁₃)^2
     @printf io "geo nu (best fit, x reference model 109 U / 27 Th): U %.2f, Th %.2f | 116 U, 8 Th events\n" bf.kamland_geo_u bf.kamland_geo_th
-    for k in (:kamland_energy_scale, :kamland_flux_scale, :kamland_flux_scale_late, :kamland_alpha_n, :kamland_li9)
+    for k in (:kamland_energy_scale, :kamland_overall_norm, :kamland_overall_norm_late, :kamland_alpha_n, :kamland_li9)
         @printf io "pull %-24s %+.2f sigma\n" k bf[k]
     end
 end

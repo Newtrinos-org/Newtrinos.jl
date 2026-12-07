@@ -173,7 +173,7 @@ end
 
 function get_params()
     params = (
-        deepcore_aeff_scale = 1.,
+        deepcore_overall_norm = 1.,
         deepcore_atm_muon_scale = 1.,
         deepcore_ice_absorption = 1.,
         deepcore_ice_scattering = 1.,
@@ -185,7 +185,7 @@ end
 
 function get_priors()
     priors = (
-        deepcore_aeff_scale = Uniform(0.5, 2),
+        deepcore_overall_norm = Uniform(0.5, 2),
         deepcore_atm_muon_scale = Uniform(0, 2),
         deepcore_ice_absorption = Uniform(0.8, 1.2),
         deepcore_ice_scattering = Uniform(0.8, 1.2),
@@ -289,7 +289,7 @@ function get_expected(params, physics, assets)
 
     osc_flux = reweight(params, physics, assets)
 
-    lifetime_seconds = params.deepcore_aeff_scale * 365. * 24. * 3600. * 7.5 * 1e-4 #(cm2 -> m2)
+    lifetime_seconds = params.deepcore_overall_norm * 365. * 24. * 3600. * 7.5 * 1e-4 #(cm2 -> m2)
 
     f = osc_flux
     H(ch, flux_at) = make_hist_per_channel(assets.mc[ch], flux_at, lifetime_seconds, assets.xsec_weights[ch](params))

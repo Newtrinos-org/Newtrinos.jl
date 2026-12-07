@@ -157,7 +157,7 @@ function configure(physics = default_physics(); response = RESPONSE, ws_ratio = 
 end
 
 get_params() = (
-    t2k_postnd_norm = 1.0,
+    t2k_overall_norm = 1.0,
     t2k_rhc_norm = 1.0,
     t2k_fhc1rmu_norm = 1.0,
     t2k_rhc1rmu_norm = 1.0,
@@ -169,11 +169,11 @@ get_params() = (
 )
 
 # Post-ND-fit uncertainties on the FD event rates (arXiv:2303.03222, Tab. 'percenterrors:postND'):
-# flux ⊗ interaction 2–3.5% (common: the ND→FD extrapolation, `t2k_postnd_norm`), FD detector + SI + PN per
+# flux ⊗ interaction 2–3.5% (common: the ND→FD extrapolation, `t2k_overall_norm`), FD detector + SI + PN per
 # sample; the 1π sample 4.3% total (arXiv:2506.05889). The energy scale is SK's ~2%. Cross-section
 # parameters (νe/νμ, non-QE, NC) come from `physics.xsec`.
 get_priors() = (
-    t2k_postnd_norm = Normal(1.0, 0.025),
+    t2k_overall_norm = Normal(1.0, 0.025),
     t2k_rhc_norm = Normal(1.0, 0.025),
     t2k_fhc1rmu_norm = Normal(1.0, 0.021),
     t2k_rhc1rmu_norm = Normal(1.0, 0.019),
@@ -400,7 +400,7 @@ nd_ratio(W, P, we, wμ) = wavg(W, P, we) ./ max.(wmean(W, wμ), 1e-12)
 
 function sample_expected(k, s, P, params, w, nc_spectrum)
     main, other = s.anti ? (P.nubar, P.nu) : (P.nu, P.nubar)
-    norm = params.t2k_postnd_norm * getproperty(params, SAMPLE_NORM[k]) * (s.anti ? params.t2k_rhc_norm : one(params.t2k_rhc_norm))
+    norm = params.t2k_overall_norm * getproperty(params, SAMPLE_NORM[k]) * (s.anti ? params.t2k_rhc_norm : one(params.t2k_rhc_norm))
     nc = nc_weight(w.nc, nc_spectrum) .* s.nc
     λ = if s.kind == :mu
         # the unoscillated CC rate per reconstructed bin is fixed by the near detector

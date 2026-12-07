@@ -87,7 +87,7 @@ end
 
 late(ds) = length(ds.names) > 1
 get_params(ds = DATASETS.periods2013) = merge((kamland_ffs = ones(4), kamland_neq_scale = ones(4), kamland_snf_scale = 1.0,),
-    (kamland_flux_scale = 0.0,), late(ds) ? (kamland_flux_scale_late = 0.0,) : NamedTuple(),
+    (kamland_overall_norm = 0.0,), late(ds) ? (kamland_overall_norm_late = 0.0,) : NamedTuple(),
     (kamland_energy_scale = 0.0, kamland_alpha_n = 0.0, kamland_li9 = 0.0, kamland_geo_u = 1.0, kamland_geo_th = 1.0))
 
 function get_priors(ds = DATASETS.periods2013)
@@ -116,8 +116,8 @@ function get_priors(ds = DATASETS.periods2013)
     neq = MvNormal(neq_mu, Diagonal(neq_sigma.^2))
 
     merge((kamland_ffs = ffs, kamland_neq_scale = neq, kamland_snf_scale = snf),
-        (kamland_flux_scale = Truncated(Normal(0, 1), -4, 4),),
-        late(ds) ? (kamland_flux_scale_late = Truncated(Normal(0, 1), -4, 4),) : NamedTuple(),
+        (kamland_overall_norm = Truncated(Normal(0, 1), -4, 4),),
+        late(ds) ? (kamland_overall_norm_late = Truncated(Normal(0, 1), -4, 4),) : NamedTuple(),
         (kamland_energy_scale = Truncated(Normal(0, 1), -4, 4), kamland_alpha_n = Truncated(Normal(0, 1), -4, 4),
          kamland_li9 = Truncated(Normal(0, 1), -4, 4), kamland_geo_u = Uniform(0, 4), kamland_geo_th = Uniform(0, 8)))
 end
@@ -213,7 +213,7 @@ function reactor_events(params, physics, assets; ε = zero(eltype(params.Δm²�
 end
 
 "Reactor rate factor of period `p` from the rate nuisance parameters."
-rate_factor(params, ds, p) = 1 + ds.rate_unc[1] * params.kamland_flux_scale + (p > 1 ? ds.rate_unc[2] * params.kamland_flux_scale_late : 0.0)
+rate_factor(params, ds, p) = 1 + ds.rate_unc[1] * params.kamland_overall_norm + (p > 1 ? ds.rate_unc[2] * params.kamland_overall_norm_late : 0.0)
 
 "Expected events per period (vectors of 17 bins)."
 function get_expected(params, physics, assets)

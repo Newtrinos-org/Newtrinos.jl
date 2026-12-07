@@ -102,7 +102,7 @@ end
 function get_params()
     params = (
         orca_energy_scale = 1.,
-        orca_norm_all = 1.,
+        orca_overall_norm = 1.,
         orca_norm_hpt = 1.,
         orca_norm_showers = 1.,
         orca_norm_muons = 1.,
@@ -113,7 +113,7 @@ end
 function get_priors()
     priors = (
         orca_energy_scale = Truncated(Normal(1., 0.09), 0.7, 1.3),
-        orca_norm_all = Uniform(0.5, 1.5),
+        orca_overall_norm = Uniform(0.5, 1.5),
         orca_norm_hpt = Uniform(0.5, 1.5),
         orca_norm_showers = Uniform(0.5, 1.5),
         orca_norm_muons = Uniform(0., 2.),
@@ -184,7 +184,7 @@ function get_expected(params, physics, assets)
     hists_nc = sum(h[:, :, :, 1] for h in hists)
 
     hists_cc = hists.nue[:, :, :, 2] .+ hists.nuebar[:, :, :, 2] .+ hists.numu[:, :, :, 2] .+ hists.numubar[:, :, :, 2] .+ (hists.nutau[:, :, :, 2] .+ hists.nutaubar[:, :, :, 2])
-    expected = (assets.muon_hist * params.orca_norm_muons .+ hists_nc .+ hists_cc) * params.orca_norm_all
+    expected = (assets.muon_hist * params.orca_norm_muons .+ hists_nc .+ hists_cc) * params.orca_overall_norm
 
     # Poisson > 0
     expected = max.(1e-2, (expected))

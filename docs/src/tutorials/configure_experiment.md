@@ -85,12 +85,12 @@ Atmospheric experiments like DeepCore have detector systematics that model ice p
 ```julia
 deepcore = Newtrinos.deepcore.configure()
 deepcore.params
-# (deepcore_aeff_scale = 1.0, deepcore_atm_muon_scale = 1.0,
+# (deepcore_overall_norm = 1.0, deepcore_atm_muon_scale = 1.0,
 #  deepcore_ice_absorption = 1.0, deepcore_ice_scattering = 1.0,
 #  deepcore_opt_eff_overall = 1.0, deepcore_rel_eff_p0 = 0.1, ...)
 
 deepcore.priors
-# (deepcore_aeff_scale = Uniform(0.5, 2.0),
+# (deepcore_overall_norm = Uniform(0.5, 2.0),
 #  deepcore_ice_absorption = Uniform(0.8, 1.2),
 #  deepcore_opt_eff_overall = Truncated(Normal(1.0, 0.1), 0.8, 1.2), ...)
 ```
@@ -102,7 +102,7 @@ Use `get_params` and `get_priors` to obtain a single flat `NamedTuple` that merg
 ```julia
 params = Newtrinos.get_params(deepcore)
 # → (θ₁₂ = ..., θ₁₃ = ..., θ₂₃ = ..., δCP = ..., Δm²₂₁ = ..., Δm²₃₁ = ...,
-#    atm_flux_delta_spectral_index = ..., deepcore_aeff_scale = ..., ...)
+#    atm_flux_delta_spectral_index = ..., deepcore_overall_norm = ..., ...)
 
 priors = Newtrinos.get_priors(deepcore)
 ```

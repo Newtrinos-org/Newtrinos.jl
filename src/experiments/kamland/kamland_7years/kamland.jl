@@ -43,7 +43,7 @@ function get_params()
     params = (
         kamland_energy_scale = 0.,
         kamland_geonu_scale = 0.,
-        kamland_flux_scale = 0.,
+        kamland_overall_norm = 0.,
         )
 end
 
@@ -51,7 +51,7 @@ function get_priors()
     priors = (
         kamland_energy_scale = Truncated(Normal(0, 1.), -3, 3),
         kamland_geonu_scale = Uniform(-0.5, 0.5),
-        kamland_flux_scale = Truncated(Normal(0, 1.), -3, 3),
+        kamland_overall_norm = Truncated(Normal(0, 1.), -3, 3),
         )
 end
 
@@ -142,7 +142,7 @@ function get_expected(params, physics, assets)
     #weights_rs = reshape(pdf(LogNormal(log(3.25),0.38), Ep_fine), upsampling, :)
     prob = dropdims(mean(reshape(prob_smeared, assets.upsampling, :), dims=1), dims=1)
 
-    exp_events_noBG = assets.no_osc .* prob .* (1 .+ params.kamland_flux_scale .* assets.RATE_UNC)
+    exp_events_noBG = assets.no_osc .* prob .* (1 .+ params.kamland_overall_norm .* assets.RATE_UNC)
     return exp_events_noBG .+ BG
 end
 
