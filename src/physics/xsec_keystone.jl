@@ -122,6 +122,68 @@ end
 log_xsec(m::KeystoneModel, θ::AbstractVector) = m.mean .+ m.modes * θ
 
 """
+Ensemble members of keystone's standard export for the base generators of the experiments' simulations
+(see [`KeystoneXsec`](@ref)).
+"""
+const KEYSTONE_MEMBERS = Dict{Symbol, String}(
+    :NEUT5_4_0 => "NEUT 5.4.2",              # Super-K, T2K (NEUT 5.4.0 is not in the ensemble)
+    :GENIE2_12 => "GENIE 2.12.8",            # DeepCore, IceCube Upgrade
+    :G18_02a_00_000 => "GENIE G18_02a",      # ORCA
+    :G18_10a_02_11a => "GENIE G18_10a 11a",  # NOvA
+)
+
+"""
+Members whose cross sections stand in for nuclei another member has no file for (see [`KeystoneXsec`](@ref)).
+GENIE G18_10a has no H1; AR23 (built on G18_10a) has, and on free nucleons it matches G18_10a_02_11a
+to a few % above 0.5 GeV.
+"""
+const KEYSTONE_NUCLEUS_PROXIES = Dict{String, String}(
+    "GENIE G18_10a 11a" => "GENIE AR23",
+    "GENIE G18_10a 11b" => "GENIE AR23",
+)
+
+"""
+    member_sigma(m::KeystoneModel, g; proxies = Dict()) -> σ(nu_pdg, target_pdg, current, kprocess, bin)
+
+σ/E per nucleon of member `g` in a cell of the model, from the keystone file only: the member's value;
+for a nucleus the member has no file for, the proxy member's value (`proxies[label]`); for a ντ/ν̄τ it
+has no file for, its νμ/ν̄μ value times the ντ/νμ ratio averaged (in log) over the members that predict
+both; 0 where the member has the file but no value (no such events); `nothing` if none of these applies.
+"""
+function member_sigma(m::KeystoneModel, g::Integer; proxies = Dict{String, String}())
+    has_file(g′) = Set((k[1], k[2]) for (k, c) in m.cells if isfinite(m.member_z[c, g′]))
+    files = has_file(g)
+    p = get(proxies, m.member_labels[g], nothing)
+    gp = isnothing(p) ? nothing : findfirst(==(p), m.member_labels)
+    !isnothing(p) && isnothing(gp) && throw(ArgumentError("nucleus proxy $p of $(m.member_labels[g]) is not a member"))
+    pfiles = isnothing(gp) ? Set{Tuple{Int, Int}}() : has_file(gp)
+    zval(g′, key) = (c = get(m.cells, key, nothing); isnothing(c) ? NaN : m.member_z[c, g′])
+    function ratio_τμ(key)
+        nu, tg, cur, kp, b = key
+        kμ = (sign(nu) * NU_PDG[:numu], tg, cur, kp, b)
+        d = [zval(g′, key) - zval(g′, kμ) for g′ in eachindex(m.member_labels)]
+        d = filter(isfinite, d)
+        isempty(d) ? nothing : exp(sum(d) / length(d))
+    end
+    function σ(nu, tg, cur, kp, b)
+        key = (nu, tg, cur, kp, b)
+        z = zval(g, key)
+        isfinite(z) && return exp(z)
+        (nu, tg) in files && return 0.0
+        if abs(nu) == NU_PDG[:nutau] && (sign(nu) * NU_PDG[:numu], tg) in files
+            r = ratio_τμ(key)
+            sμ = σ(sign(nu) * NU_PDG[:numu], tg, cur, kp, b)
+            return isnothing(r) || isnothing(sμ) ? nothing : sμ * r
+        end
+        if !isnothing(gp) && (nu, tg) in pfiles
+            zp = zval(gp, key)
+            return isfinite(zp) ? exp(zp) : 0.0
+        end
+        nothing
+    end
+end
+
+"""
     KeystoneXsec <: XsecModel
 
 Cross-section model exported by keystone: every experiment is reweighted from its simulation's
@@ -141,6 +203,21 @@ The weight of an event in cell `j` is `exp(z_j(θ)) / σ_gen,j`:
   `members` maps the generator to the label), `σ_gen,j = exp(members/z[j])`;
 - otherwise `σ_gen` is [`generator_sigma`](@ref) at the geometric centre of the energy bin.
 
+By default (`KEYSTONE_MEMBERS`) the base generators of the experiments' simulations are their members:
+`:NEUT5_4_0` (Super-K, T2K) → `"NEUT 5.4.2"` (NEUT 5.4.0 is not in the ensemble), `:GENIE2_12` (DeepCore,
+IceCube Upgrade) → `"GENIE 2.12.8"`, `:G18_02a_00_000` (ORCA) → `"GENIE G18_02a"`, `:G18_10a_02_11a`
+(NOvA) → `"GENIE G18_10a 11a"`. With a member, everything comes from the keystone file; where the member
+has no value for a cell of the model:
+- a nucleus the member has no file for (GENIE G18_10a has no H1) is taken from the member
+  `nucleus_proxies[label]` (default `KEYSTONE_NUCLEUS_PROXIES`: GENIE AR23, built on G18_10a);
+- a ντ/ν̄τ the member has no file for (NEUT 5.4.2) is the member's νμ/ν̄μ times the ντ/νμ ratio
+  averaged (in log) over the members that predict both;
+- otherwise the member predicts no such events there (no MEC in GENIE 2.12.8, none above ~5 GeV in
+  NEUT 5.4.2, no NC MEC in NEUT, bins below threshold): `σ_gen = 0`, the keystone cross section of the
+  cell goes to the events the member has. MEC goes to the QE events, as for a table generator without
+  MEC; for NC all processes share one weight anyway. Where the member has no event of the selection in a
+  bin, the weight is 1.
+
 Composite targets (see `TARGETS`) sum the nuclei per nucleon, `Σᵢ nᵢ Aᵢ σᵢ / Σᵢ nᵢ Aᵢ`. A cell the
 file does not have (a masked cell: mostly below a threshold or a forbidden channel such as νp CCQE)
 adds nothing to the sum, and neither does a cell the member generator does not predict. Where no
@@ -151,7 +228,9 @@ same weight, for a member and for a generator from the table alike.
 # Fields
 - `file::String`: the exported model (`keystone.export_model`).
 - `state::Symbol = :posterior`: `:posterior` or `:prior`.
-- `members::Dict{Symbol, String}`: Newtrinos generator names → keystone member labels.
+- `members::Dict{Symbol, String} = KEYSTONE_MEMBERS`: Newtrinos generator names → keystone member labels.
+- `nucleus_proxies::Dict{String, String} = KEYSTONE_NUCLEUS_PROXIES`: member → member whose cross
+  sections stand in for nuclei the first has no file for.
 - `variance_fraction::Union{Nothing, Float64} = nothing`: keep only the leading modes that explain at
   least this fraction of the total variance of `z` (from the stored eigenvalues, e.g. `0.99`). `nothing`
   keeps all stored modes. The file only has the modes of its own cutoff (`variance_fraction` attribute,
@@ -160,7 +239,8 @@ same weight, for a member and for a generator from the table alike.
 @kwdef struct KeystoneXsec <: XsecModel
     file::String
     state::Symbol = :posterior
-    members::Dict{Symbol, String} = Dict{Symbol, String}()
+    members::Dict{Symbol, String} = copy(KEYSTONE_MEMBERS)
+    nucleus_proxies::Dict{String, String} = copy(KEYSTONE_NUCLEUS_PROXIES)
     variance_fraction::Union{Nothing, Float64} = nothing
 end
 
@@ -211,6 +291,7 @@ end
 As for [`CorrelatedXsec`](@ref): `weights(...)` returns `params -> w`, a vector over `E`. `process` is
 `:all`, one process or a tuple of processes of `PROCESSES`, or one process per entry of `E`; it is
 ignored for NC. If the generator has no MEC, the keystone MEC cross section goes to the QE events.
+For a member, cells it has no value for are filled as described in [`KeystoneXsec`](@ref).
 """
 function get_weights(cfg::KeystoneXsec)
     m = load_keystone_model(cfg.file; state = cfg.state)
@@ -235,6 +316,7 @@ function get_weights(cfg::KeystoneXsec)
             map(v -> at_energies(tabE, v, centres), s)
         end
         no_mec = !isnothing(gen) && current === :CC && all(iszero, gen.MEC)
+        σm = isnothing(g) ? nothing : member_sigma(m, g; proxies = cfg.nucleus_proxies)
 
         # (terms, σ_gen) of one energy bin and process selection; terms are (cell, nucleon share)
         function bin_terms(b, sel)
@@ -242,6 +324,12 @@ function get_weights(cfg::KeystoneXsec)
             all(in(PROCESSES), ps) || throw(ArgumentError("unknown process in $sel; available: $PROCESSES"))
             kps = unique(KEYSTONE_PROCESS[p] for p in ps)
             no_mec && "QES" in kps && !("MEC" in kps) && push!(kps, "MEC")
+            # a member without MEC in this bin (σ = 0 in all its MEC cells): the keystone MEC goes to the QE events
+            if !isnothing(g) && current === :CC && "QES" in kps && !("MEC" in kps)
+                mec = [σm(nu, get(NUCLEUS_PDG, nuc, 0), "CC", "MEC", b) for (nuc, _) in comp
+                       if haskey(m.cells, (nu, get(NUCLEUS_PDG, nuc, 0), "CC", "MEC", b))]
+                !isempty(mec) && all(x -> x == 0.0, mec) && push!(kps, "MEC")
+            end
             terms = Tuple{Int, Float64}[]
             den = 0.0
             for (nuc, mult) in comp, kp in kps
@@ -249,9 +337,9 @@ function get_weights(cfg::KeystoneXsec)
                 isnothing(cell) && continue
                 f = mult * NUCLEUS_A[nuc] / nucleons
                 if !isnothing(g)
-                    zg = m.member_z[cell, g]
-                    isnan(zg) && continue
-                    den += f * exp(zg)
+                    σg = σm(nu, get(NUCLEUS_PDG, nuc, 0), string(current), kp, b)
+                    isnothing(σg) && continue
+                    den += f * σg
                 end
                 push!(terms, (cell, f))
             end

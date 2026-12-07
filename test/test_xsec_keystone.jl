@@ -11,7 +11,7 @@ const H1 = 1000010010
 # dimensions reversed, so the (n_cells, K) and (n_cells, G) arrays here are (K, n_cells) and
 # (G, n_cells) in the file, as keystone writes them. Indices in the file are 0-based.
 function write_keystone_file(path; format = "keystone-xsec-model", version = 1, axes = ["energy"],
-                             mean, modes, member_z)
+                             mean, modes, member_z, labels = ["A", "B"])
     # channels (0-based rows): ν_μ C12 CC QES, ν_μ C12 CC INEL, ν_μ H1 CC QES, ν_μ C12 CC MEC
     channel = Int32[0, 0, 1, 1, 2, 2, 3]       # MEC is masked in the second bin
     bin = Int32[0, 1, 0, 1, 0, 1, 0]
@@ -30,7 +30,7 @@ function write_keystone_file(path; format = "keystone-xsec-model", version = 1, 
         f["cells/channel"] = channel
         f["cells/bin"] = Int64.(bin)
         f["cells/axis_index/energy"] = bin
-        f["members/labels"] = ["A", "B"]
+        f["members/labels"] = labels
         f["members/z"] = member_z
         for s in ("prior", "posterior")
             f["$s/mean"] = s == "prior" ? mean .+ 1 : mean
@@ -122,7 +122,7 @@ end
         @test xs.weights(E; target = :C, generator = :genA, process = :QE, kw...)(q) ≈
               [exp(z[1] - zA[1]), exp(z[2] - zA[2]), 1.0]
         @test xs.weights([1.5]; target = :C, generator = :genA, process = :DIS, kw...)(q) ≈ [exp(z[3] - zA[3])]
-        # a cell the member does not predict: weight 1
+        # a cell the member does not predict (it has the C12 file: no such events): weight 1
         @test xs.weights([3.0]; target = :C, generator = :B, process = :QE, kw...)(p) ≈ [1.0]
         # composite target CH (C12 + H1, 13 nucleons), per nucleon, relative to member B
         @test xs.weights([1.5]; target = :CH, generator = :B, process = :QE, kw...)(p) ≈
@@ -154,6 +154,29 @@ end
         @test all(isfinite, grad) && any(!iszero, grad)
     end
 
+    @testset "member without a value" begin
+        # member C: no H1 file (proxy: A), no MEC in bin 1 (has the C12 file: no MEC events there)
+        zC = μ .+ [0.3, 0.3, 0.3, 0.3, NaN, NaN, NaN]
+        f2 = write_keystone_file(joinpath(dir, "model_c.h5"); mean = μ, modes = L,
+                                 member_z = hcat(zA, zB, zC), labels = ["A", "B", "C"])
+        kw = (flavour = :numu, anti = false, current = :CC)
+        xs = X.configure(X.KeystoneXsec(f2; members = Dict(:genC => "C"), nucleus_proxies = Dict("C" => "A")))
+        p = xs.params
+        # QE on C12 in bin 1: the keystone MEC goes to the QE events
+        @test xs.weights([1.5]; target = :C, generator = :genC, process = :QE, kw...)(p) ≈ [(σ[1] + σ[7]) / exp(zC[1])]
+        @test xs.weights([1.5]; target = :C, generator = :genC, process = :MEC, kw...)(p) ≈ [1.0]
+        # bin 2 has no MEC cell: QE alone
+        @test xs.weights([3.0]; target = :C, generator = :genC, process = :QE, kw...)(p) ≈ [σ[2] / exp(zC[2])]
+        # CH: H1 from the proxy member A
+        @test xs.weights([3.0]; target = :CH, generator = :genC, process = :QE, kw...)(p) ≈
+              [(12 * σ[2] + σ[6]) / (12 * exp(zC[2]) + exp(zA[6]))]
+        # without a proxy the H1 cell is left out of numerator and denominator
+        xs0 = X.configure(X.KeystoneXsec(f2; members = Dict(:genC => "C"), nucleus_proxies = Dict{String, String}()))
+        @test xs0.weights([3.0]; target = :CH, generator = :genC, process = :QE, kw...)(p) ≈ [σ[2] / exp(zC[2])]
+        @test_throws ArgumentError X.configure(X.KeystoneXsec(f2; members = Dict(:genC => "C"),
+            nucleus_proxies = Dict("C" => "nope"))).weights([3.0]; target = :CH, generator = :genC, kw...)
+    end
+
     @testset "reference file written by keystone" begin
         # test/data/keystone_reference_model.h5: keystone's tests/test_export.py fixture, written by
         # keystone.export_model; expected values computed with h5py from the same file.
@@ -172,9 +195,14 @@ end
         xs = X.configure(X.KeystoneXsec(ref; members = Dict(:genC => "c")))
         @test length(xs.params) == 21
         kw = (flavour = :numu, anti = false, current = :CC, target = :C, generator = :genC)
-        @test xs.weights([1.0]; process = :QE, kw...)(xs.params) ≈ [0.5809242302294784]
+        # member c has no MEC in this bin: QE events get the keystone QE + MEC (cells 2 and 10)
+        zc = m.member_z[2, 3]
+        @test xs.weights([1.0]; process = :QE, kw...)(xs.params) ≈ [(exp(m.mean[2]) + exp(m.mean[10])) / exp(zc)]
+        @test exp(m.mean[2] - zc) ≈ 0.5809242302294784   # QE alone (value computed with h5py)
         q = merge(xs.params, (keystone_pc1 = 0.5, keystone_pc2 = -0.3))
-        @test xs.weights([1.0]; process = :QE, kw...)(q) ≈ [0.5813779629800051]
+        z = X.log_xsec(m, [0.5; -0.3; zeros(19)])
+        @test xs.weights([1.0]; process = :QE, kw...)(q) ≈ [(exp(z[2]) + exp(z[10])) / exp(zc)]
+        @test exp(z[2] - zc) ≈ 0.5813779629800051
         @test xs.weights([1.0]; process = :MEC, kw...)(q) ≈ [1.0]   # member c does not predict MEC
         @test xs.weights([1.0]; process = :DIS, kw...)(q) ≈ [1.0]
     end

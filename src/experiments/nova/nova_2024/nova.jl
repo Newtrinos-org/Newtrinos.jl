@@ -124,37 +124,32 @@ const XSEC_GENERATOR = :G18_10a_02_11a
 const XSEC_TARGET = :CH2
 
 """
-Default physics: no shared cross-section model (`xsec.Nominal`); the module's own parameters describe the
-cross-section uncertainties, as in the publication.
+Default physics: the νe/νμ cross-section ratio uncertainty of the publication (2%) as `xsec.PostNDScaling`;
+the other cross-section uncertainties are in the module's post-extrapolation rate parameters.
 """
 function default_physics()
     osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction = Newtrinos.osc.SI(),
                                                                   eigen_method = Newtrinos.BargerEigen()))
-    xsec = Newtrinos.xsec.configure(Newtrinos.xsec.Nominal())
+    xsec = Newtrinos.xsec.configure(Newtrinos.xsec.PostNDScaling(nue_numu_ratio = 0.02, nonqe_norm = nothing, nc_norm = nothing))
     (; osc, xsec)
 end
 
 """
     configure(physics = default_physics(); calibration = :ref2024)
 
-With a cross-section model in `physics.xsec` (e.g. `xsec.CorrelatedXsec` for global fits), the
-predictions are reweighted with it (inclusive in true energy), constrained by the near detector: per
-reconstructed bin the unoscillated νμ (ν̄μ) CC rate is kept, so the weights act through the true-energy
-distribution within the bin and through νe/νμ (ντ/νμ) differences. If that model has a νe/νμ ratio
-parameter, the module's own `nova_nue_xsec_ratio_*` are fixed to 1.
+All cross-section parameters belong to the model in `physics.xsec` (default `xsec.PostNDScaling`;
+e.g. `xsec.CorrelatedXsec` or `xsec.KeystoneXsec` for global fits). The predictions are reweighted with it
+(inclusive in true energy), constrained by the near detector: per reconstructed bin the unoscillated νμ (ν̄μ)
+CC rate is kept, so the weights act through the true-energy distribution within the bin and through
+νe/νμ differences.
 """
 function configure(physics = default_physics(); calibration::Symbol = :ref2024)
-    xsec = haskey(physics, :xsec) ? physics.xsec : Newtrinos.xsec.configure(Newtrinos.xsec.Nominal())
-    physics = (; physics.osc, xsec)
+    physics = (; physics.osc, physics.xsec)
     assets = get_assets(physics; calibration)
-    priors = get_priors()
-    if haskey(xsec.params, :xsec_nue_numu_ratio)
-        priors = merge(priors, (nova_nue_xsec_ratio_nu = 1.0, nova_nue_xsec_ratio_nubar = 1.0))
-    end
     return NOvA(
         physics = physics,
         params = get_params(),
-        priors = priors,
+        priors = get_priors(),
         assets = assets,
         forward_model = get_forward_model(physics, assets),
         plot = get_plot(physics, assets),
@@ -165,8 +160,6 @@ get_params() = (
     nova_numu_norm = 1.0,
     nova_rhc_norm = 1.0,
     nova_nue_signal_norm = 1.0,
-    nova_nue_xsec_ratio_nu = 1.0,
-    nova_nue_xsec_ratio_nubar = 1.0,
     nova_nue_bkg_norm = 1.0,
     nova_muon_energy_scale = 1.0,
     nova_hadronic_energy_scale = 1.0,
@@ -180,8 +173,6 @@ get_priors() = (
     nova_numu_norm = Normal(1.0, 0.035),
     nova_rhc_norm = Normal(1.0, 0.03),
     nova_nue_signal_norm = Normal(1.0, 0.04),
-    nova_nue_xsec_ratio_nu = Normal(1.0, 0.02),
-    nova_nue_xsec_ratio_nubar = Normal(1.0, 0.02),
     nova_nue_bkg_norm = Normal(1.0, 0.10),
     nova_muon_energy_scale = Truncated(Normal(1.0, 0.005), 0.97, 1.03),
     nova_hadronic_energy_scale = Truncated(Normal(1.0, 0.025), 0.9, 1.1),
@@ -393,8 +384,8 @@ function get_expected(params, physics, assets)
     end
     P_fhc = scale_energy(P, assets.dlnE, had.fhc)
     P_rhc = scale_energy(P, assets.dlnE, had.rhc)
-    sig_fhc = params.nova_nue_signal_norm * params.nova_nue_xsec_ratio_nu
-    sig_rhc = params.nova_nue_signal_norm * params.nova_nue_xsec_ratio_nubar * params.nova_rhc_norm
+    sig_fhc = params.nova_nue_signal_norm
+    sig_rhc = params.nova_nue_signal_norm * params.nova_rhc_norm
     nue_fhc = nue_expected(assets.nue.fhc, averaged_channels(assets.nue.fhc.W, P_fhc, false, xw), params, sig_fhc)
     nue_rhc = nue_expected(assets.nue.rhc, averaged_channels(assets.nue.rhc.W, P_rhc, true, xw), params, sig_rhc)
     nue_lowe_fhc = nue_expected(assets.nue.lowe_fhc, averaged_channels(assets.nue.lowe_fhc.W, P_fhc, false, xw), params, sig_fhc)

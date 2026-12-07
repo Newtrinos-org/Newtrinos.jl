@@ -102,6 +102,7 @@ to create a [`Newtrinos.xsec.Xsec`](@ref) physics module.
 Newtrinos.xsec.XsecModel
 Newtrinos.xsec.Nominal
 Newtrinos.xsec.SimpleScaling
+Newtrinos.xsec.PostNDScaling
 Newtrinos.xsec.Differential_H2O
 Newtrinos.xsec.H2O_PCA
 Newtrinos.xsec.CorrelatedXsec
@@ -115,7 +116,9 @@ All models provide `xsec.weights(E; flavour, anti, current, target, generator, p
 written once against it and the model is chosen in the physics configuration. Experiments declare the
 cross-section model of their simulation (`generator`) and their `target`; `CorrelatedXsec` reweights all of
 them to one reference model with one shared, correlated parameter set (for global fits), while the
-experiments' defaults (`Nominal`, `SimpleScaling`, `H2O_PCA`) reproduce the publications.
+experiments' defaults (`SimpleScaling`, `PostNDScaling`, `H2O_PCA`) reproduce the publications.
+Cross-section parameters belong to the model, never to an experiment: with a shared model (e.g.
+`KeystoneXsec`), no experiment carries cross-section parameters of its own.
 
 `KeystoneXsec` reweights in the same way to a model exported by keystone (`keystone.export_model`, one HDF5
 file; layout in keystone's `docs/export.md`). To point an experiment at it, configure its physics with

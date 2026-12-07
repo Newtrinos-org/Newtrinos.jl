@@ -123,38 +123,33 @@ const CC1PI_EDGES = vcat(collect(0.5:0.1:3.0), [3.5, 4.0])
 end
 
 """
-Default physics: no shared cross-section model (`xsec.Nominal`); the module's own post-ND cross-section
-parameters describe the uncertainties, as in the publication.
+Default physics: the post-ND cross-section freedom of the publication as `xsec.PostNDScaling` (νe/νμ ratio 3%,
+non-QE 10%, NC 30%).
 """
 function default_physics()
     osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction = Newtrinos.osc.SI(),
                                                                   eigen_method = Newtrinos.BargerEigen()))
-    xsec = Newtrinos.xsec.configure(Newtrinos.xsec.Nominal())
+    xsec = Newtrinos.xsec.configure(Newtrinos.xsec.PostNDScaling(nue_numu_ratio = 0.03, nonqe_norm = 0.10, nc_norm = 0.30))
     (; osc, xsec)
 end
 
 """
     configure(physics = default_physics(); response, ws_ratio)
 
-With a cross-section model in `physics.xsec` (e.g. `xsec.CorrelatedXsec` for global fits), the
-predictions are reweighted from NEUT 5.4.0 with it, constrained by the near detector: per reconstructed
-bin the unoscillated νμ (ν̄μ) CC rate is kept (the released predictions are fitted to ND280), so the
-weights act through the true-energy distribution within the bin, the A/B mode composition, and
-νe/νμ differences. If that model has a νe/νμ ratio parameter, the module's own
-`t2k_nue_xsec_ratio_*` are fixed to 1.
+All cross-section parameters belong to the model in `physics.xsec` (default `xsec.PostNDScaling`;
+e.g. `xsec.CorrelatedXsec` or `xsec.KeystoneXsec` for global fits). The predictions are reweighted from
+NEUT 5.4.0 with it, constrained by the near detector: per reconstructed bin the unoscillated νμ (ν̄μ) CC
+rate is kept (the released predictions are fitted to ND280), so the weights act through the true-energy
+distribution within the bin, the A/B mode composition, and νe/νμ differences. NC is reweighted with the
+NC weight averaged over the sample's true-energy spectrum, without near-detector constraint.
 """
 function configure(physics = default_physics(); response = RESPONSE, ws_ratio = RHC_WRONG_SIGN_RATIO)
-    xsec = haskey(physics, :xsec) ? physics.xsec : Newtrinos.xsec.configure(Newtrinos.xsec.Nominal())
-    physics = (; physics.osc, xsec)
+    physics = (; physics.osc, physics.xsec)
     assets = get_assets(physics; response, ws_ratio)
-    priors = get_priors()
-    if haskey(xsec.params, :xsec_nue_numu_ratio)
-        priors = merge(priors, (t2k_nue_xsec_ratio_nu = 1.0, t2k_nue_xsec_ratio_nubar = 1.0))
-    end
     return T2K(
         physics = physics,
         params = get_params(),
-        priors = priors,
+        priors = get_priors(),
         assets = assets,
         forward_model = get_forward_model(physics, assets),
         plot = get_plot(physics, assets),
@@ -162,7 +157,7 @@ function configure(physics = default_physics(); response = RESPONSE, ws_ratio = 
 end
 
 get_params() = (
-    t2k_flux_xsec_norm = 1.0,
+    t2k_postnd_norm = 1.0,
     t2k_rhc_norm = 1.0,
     t2k_fhc1rmu_norm = 1.0,
     t2k_rhc1rmu_norm = 1.0,
@@ -170,19 +165,15 @@ get_params() = (
     t2k_fhc1re_norm = 1.0,
     t2k_rhc1re_norm = 1.0,
     t2k_fhc1re1de_norm = 1.0,
-    t2k_nue_xsec_ratio_nu = 1.0,
-    t2k_nue_xsec_ratio_nubar = 1.0,
-    t2k_nonqe_norm = 1.0,
-    t2k_nc_norm = 1.0,
     t2k_energy_scale = 1.0,
 )
 
 # Post-ND-fit uncertainties on the FD event rates (arXiv:2303.03222, Tab. 'percenterrors:postND'):
-# flux ⊗ interaction 2–3.5% (common), FD detector + SI + PN per sample; the 1π sample 4.3% total
-# (arXiv:2506.05889). The non-QE normalisation changes the mode-B share (shape), NC is loosely
-# constrained, the energy scale is SK's ~2%.
+# flux ⊗ interaction 2–3.5% (common: the ND→FD extrapolation, `t2k_postnd_norm`), FD detector + SI + PN per
+# sample; the 1π sample 4.3% total (arXiv:2506.05889). The energy scale is SK's ~2%. Cross-section
+# parameters (νe/νμ, non-QE, NC) come from `physics.xsec`.
 get_priors() = (
-    t2k_flux_xsec_norm = Normal(1.0, 0.025),
+    t2k_postnd_norm = Normal(1.0, 0.025),
     t2k_rhc_norm = Normal(1.0, 0.025),
     t2k_fhc1rmu_norm = Normal(1.0, 0.021),
     t2k_rhc1rmu_norm = Normal(1.0, 0.019),
@@ -190,10 +181,6 @@ get_priors() = (
     t2k_fhc1re_norm = Normal(1.0, 0.031),
     t2k_rhc1re_norm = Normal(1.0, 0.039),
     t2k_fhc1re1de_norm = Normal(1.0, 0.134),
-    t2k_nue_xsec_ratio_nu = Normal(1.0, 0.03),
-    t2k_nue_xsec_ratio_nubar = Normal(1.0, 0.03),
-    t2k_nonqe_norm = Normal(1.0, 0.10),
-    t2k_nc_norm = Normal(1.0, 0.30),
     t2k_energy_scale = Truncated(Normal(1.0, 0.02), 0.9, 1.1),
 )
 
@@ -347,14 +334,19 @@ function get_assets(physics; file = datafile, response = RESPONSE, ws_ratio = RH
     closures = Dict{Tuple{Symbol, Bool, Tuple}, Function}()
     key(flavour, anti, process) = (k = (flavour, anti, process);
         haskey(closures, k) || (closures[k] = physics.xsec.weights(Et; flavour, anti, current = :CC, target = XSEC_TARGET, generator = XSEC_GENERATOR, process)); k)
+    nc_key(anti) = (k = (:numu, anti, (:NC,));
+        haskey(closures, k) || (closures[k] = physics.xsec.weights(Et; flavour = :numu, anti, current = :NC, target = XSEC_TARGET, generator = XSEC_GENERATOR)); k)
     xsec_keys = map(values(SAMPLES)) do cfg
         pr = mode_processes(cfg.A)
-        μ = (μA = key(:numu, cfg.anti, pr.A), μB = key(:numu, cfg.anti, pr.B))
+        μ = (μA = key(:numu, cfg.anti, pr.A), μB = key(:numu, cfg.anti, pr.B), nc = nc_key(cfg.anti))
         cfg.kind == :mu ? μ :
             merge(μ, (eA = key(:nue, cfg.anti, pr.A), eB = key(:nue, cfg.anti, pr.B), μA_ws = key(:numu, !cfg.anti, pr.A),
                       μB_ws = key(:numu, !cfg.anti, pr.B), eA_ws = key(:nue, !cfg.anti, pr.A), eB_ws = key(:nue, !cfg.anti, pr.B)))
     end |> NamedTuple{keys(SAMPLES)}
-    xsec_weights = (; closures, keys = xsec_keys)
+    # true-energy spectrum for averaging the NC weights (unoscillated νμ CC proxy of the sample's beam mode)
+    dE = vcat(diff(Et), diff(Et)[end])
+    nc_spectrum = map(cfg -> (f = proxy[cfg.response] .* dE; f ./ sum(f)), values(SAMPLES)) |> NamedTuple{keys(SAMPLES)}
+    xsec_weights = (; closures, keys = xsec_keys, nc_spectrum)
     (; Et, dlnE = log(Et[2] / Et[1]), layers, paths, samples = built, observed, xsec_weights)
 end
 
@@ -392,6 +384,10 @@ scale_energy(P::NamedTuple, dlnE, s) = map(p -> scale_energy(p, dlnE, s), P)
 
 _ratio(a, b) = ifelse.(b .> 0, a ./ max.(b, 1e-12), one.(a))
 
+"NC weight: a scalar, or a vector over true energy averaged with the sample's spectrum"
+nc_weight(w::Number, f) = w
+nc_weight(w::AbstractVector, f) = sum(w .* f)
+
 const SAMPLE_NORM = (fhc1rmu = :t2k_fhc1rmu_norm, rhc1rmu = :t2k_rhc1rmu_norm, fhcnumucc1pi = :t2k_cc1pi_norm,
                      fhc1re = :t2k_fhc1re_norm, rhc1re = :t2k_rhc1re_norm, fhc1re1de = :t2k_fhc1re1de_norm)
 
@@ -402,25 +398,22 @@ wmean(W, w::Number) = w
 wmean(W, w::AbstractVector) = W * w
 nd_ratio(W, P, we, wμ) = wavg(W, P, we) ./ max.(wmean(W, wμ), 1e-12)
 
-function sample_expected(k, s, P, params, xw)
+function sample_expected(k, s, P, params, w, nc_spectrum)
     main, other = s.anti ? (P.nubar, P.nu) : (P.nu, P.nubar)
-    norm = params.t2k_flux_xsec_norm * getproperty(params, SAMPLE_NORM[k]) * (s.anti ? params.t2k_rhc_norm : one(params.t2k_rhc_norm))
-    nqe = params.t2k_nonqe_norm
-    nc = params.t2k_nc_norm .* s.nc
-    w = xw
+    norm = params.t2k_postnd_norm * getproperty(params, SAMPLE_NORM[k]) * (s.anti ? params.t2k_rhc_norm : one(params.t2k_rhc_norm))
+    nc = nc_weight(w.nc, nc_spectrum) .* s.nc
     λ = if s.kind == :mu
         # the unoscillated CC rate per reconstructed bin is fixed by the near detector
         nd = (s.UA .* wmean(s.WA, w.μA) .+ s.UB .* wmean(s.WB, w.μB)) ./ max.(s.UA .+ s.UB, 1e-12)
-        norm .* (s.UA .* wavg(s.WA, main.mm, w.μA) .+ nqe .* s.UB .* wavg(s.WB, main.mm, w.μB)) ./ max.(nd, 1e-12) .+ nc
+        norm .* (s.UA .* wavg(s.WA, main.mm, w.μA) .+ s.UB .* wavg(s.WB, main.mm, w.μB)) ./ max.(nd, 1e-12) .+ nc
     else
-        xs = s.anti ? params.t2k_nue_xsec_ratio_nubar : params.t2k_nue_xsec_ratio_nu
         sigA = s.sigA .* ((1 .- s.ws) .* _ratio(nd_ratio(s.WA, main.me, w.eA, w.μA), s.ref.A.me) .+
                           s.ws .* _ratio(nd_ratio(s.WA, other.me, w.eA_ws, w.μA_ws), s.ref.A.me_ws))
         sigB = s.sigB .* ((1 .- s.ws) .* _ratio(nd_ratio(s.WB, main.me, w.eB, w.μB), s.ref.B.me) .+
                           s.ws .* _ratio(nd_ratio(s.WB, other.me, w.eB_ws, w.μB_ws), s.ref.B.me_ws))
         # misidentified νμ CC: mostly non-QE, reweighted with the mode-B response
         numu = s.numu .* _ratio(nd_ratio(s.WB, main.mm, w.μB, w.μB), s.ref.B.mm)
-        norm .* (xs .* (sigA .+ nqe .* sigB) .+ s.beam .* nd_ratio(s.WA, main.ee, w.eA, w.μA) .+ numu) .+ nc
+        norm .* (sigA .+ sigB .+ s.beam .* nd_ratio(s.WA, main.ee, w.eA, w.μA) .+ numu) .+ nc
     end
     s.target === s.edges ? λ : rebin(s.edges, λ, s.target)
 end
@@ -430,7 +423,7 @@ function get_expected(params, physics, assets)
     xw = assets.xsec_weights
     wvals = Dict(k => f(params) for (k, f) in xw.closures)     # each distinct weight evaluated once
     map(keys(assets.samples), values(assets.samples)) do k, s
-        k => sample_expected(k, s, P, params, map(kk -> wvals[kk], xw.keys[k]))
+        k => sample_expected(k, s, P, params, map(kk -> wvals[kk], xw.keys[k]), xw.nc_spectrum[k])
     end |> NamedTuple
 end
 
