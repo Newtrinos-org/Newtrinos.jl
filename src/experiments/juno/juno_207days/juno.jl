@@ -387,12 +387,13 @@ function get_forward_model(physics, assets; debug = false)
     eres_corr(pulls) =  @. (1 + pulls[k] + t * (pulls[k+1] - pulls[k]))
 
     load_factor = assets.reactors[!, "load_factor"]
-    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, fine_binning_Edep)
+    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, E_fine)
     E_nu_mesh = mesh.E_nu_mesh
     integral_weights = mesh.integral_weights
     NQ = mesh.NQ
     NFc = mesh.NFc
     NF = length(E_nu_mesh)
+    E_nu_GeV = E_nu_mesh ./ 1e3
     lsnl_mask = E_fine[1:end-1] .>= lsnl_min_energy - 1e-9
 
     lsnl = get_lsnl_correction()
