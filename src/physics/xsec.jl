@@ -27,6 +27,8 @@ Subtypes:
 - [`CorrelatedXsec`](@ref): one shared, correlated parameter set for all experiments (targets,
   flavours, processes), reweighting each experiment from its simulation's generator to a common
   reference model; for global fits.
+- [`KeystoneXsec`](@ref): the same reweighting to a cross-section model fitted and exported by keystone,
+  with its PCA modes as parameters.
 """
 abstract type XsecModel end
 
@@ -840,5 +842,6 @@ function event_weights(xs, E, current::AbstractArray{Symbol}; flavour::Symbol, a
 end
 
 include("xsec_correlated.jl")
+include("xsec_keystone.jl")
 
 end

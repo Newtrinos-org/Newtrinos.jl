@@ -257,6 +257,7 @@ Newtrinos.xsec.SimpleScaling
 Newtrinos.xsec.Differential_H2O
 Newtrinos.xsec.H2O_PCA
 Newtrinos.xsec.CorrelatedXsec
+Newtrinos.xsec.KeystoneXsec
 Newtrinos.xsec.Xsec
 ```
 
@@ -268,6 +269,14 @@ cross-section model of their simulation (`generator`) and their `target`; `Corre
 them to one reference model with one shared, correlated parameter set (for global fits), while the
 experiments' defaults (`Nominal`, `SimpleScaling`, `H2O_PCA`) reproduce the publications.
 
+`KeystoneXsec` reweights in the same way to a model exported by keystone (`keystone.export_model`, one HDF5
+file; layout in keystone's `docs/export.md`). To point an experiment at it, configure its physics with
+`xsec = Newtrinos.xsec.configure(Newtrinos.xsec.KeystoneXsec("model.h5"))`; nothing in the experiment changes.
+Its parameters `keystone_pc1 … keystone_pcK` (standard normal) float the PCA modes of the file's posterior
+(`state = :prior` for the prior). If the experiment's generator is one of the file's ensemble members, map it
+to the member's label with `members = Dict(:G18_10a_02_11a => "GENIE G18_10a 11a")`, and the weights are the
+ratio to that member; otherwise they are relative to `generator_sigma`. Only energy-only grids are supported.
+
 ```@docs
 Newtrinos.xsec.get_weights
 Newtrinos.xsec.get_sigma
@@ -277,6 +286,10 @@ Newtrinos.xsec.TARGETS
 Newtrinos.xsec.XsecTable
 Newtrinos.xsec.xsec_modes
 Newtrinos.xsec.llewellyn_smith
+Newtrinos.xsec.KeystoneModel
+Newtrinos.xsec.load_keystone_model
+Newtrinos.xsec.cell_index
+Newtrinos.xsec.log_xsec
 ```
 
 ### Configuration and Functions
