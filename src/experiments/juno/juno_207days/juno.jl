@@ -387,30 +387,11 @@ function get_forward_model(physics, assets; debug = false)
     eres_corr(pulls) =  @. (1 + pulls[k] + t * (pulls[k+1] - pulls[k]))
 
     load_factor = assets.reactors[!, "load_factor"]
-    # IBD integration as in the official model: in each deposited energy bin a two-fold Gauss-Legendre quadrature
-    # over Edep (order 5) and the positron angle cosθ ∈ [-1, 1] (order 3), with exact kinematics Eν(Edep, cosθ),
-    # the first order cross section dσ/dcosθ and the Jacobian dEν/dEdep
-    gl5 = ([-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831, 0.9061798459386640],
-           [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891])
-    gl3 = ([-0.7745966692414834, 0.0, 0.7745966692414834], [0.5555555555555556, 0.8888888888888888, 0.5555555555555556])
-    NQ = length(gl5[1]) * length(gl3[1])
-    NFc = length(E_fine_c)
-    E_nu_mesh = zeros(NQ, NFc)
-    integral_weights = zeros(NQ, NFc)
-    for i in 1:NFc
-        lo, hi = E_fine[i], E_fine[i+1]
-        q = 0
-        for (ξ, wE) in zip(gl5...), (c, wc) in zip(gl3...)
-            q += 1
-            Edep = (lo + hi) / 2 + (hi - lo) / 2 * ξ
-            Enu = physics.xsec.Enu(Edep, c)
-            E_nu_mesh[q, i] = Enu
-            integral_weights[q, i] = (hi - lo) / 2 * wE * wc * physics.xsec.xsec(Enu, c) * physics.xsec.jacobian(Enu, Edep, c)
-        end
-    end
-    E_nu_mesh = vec(E_nu_mesh)
-    integral_weights = vec(integral_weights)
-    E_nu_GeV = E_nu_mesh ./ 1e3
+    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, fine_binning_Edep)
+    E_nu_mesh = mesh.E_nu_mesh
+    integral_weights = mesh.integral_weights
+    NQ = mesh.NQ
+    NFc = mesh.NFc
     NF = length(E_nu_mesh)
     lsnl_mask = E_fine[1:end-1] .>= lsnl_min_energy - 1e-9
 
