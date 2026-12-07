@@ -38,6 +38,7 @@ makedocs(
         "API Documentation" => [
             "Types" => "api/types.md",
             "Physics" => "api/physics.md",
+            "Fluxes and Cross Sections" => "api/fluxes_xsec.md",
             "Solar and Reactor Physics" => "api/solar_reactor.md",
             "Analysis" => "api/analysis.md",
         ],
