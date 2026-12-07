@@ -30,5 +30,6 @@ using Test
     @testset "experiments" begin
         include("test_minos.jl")
         include("test_ic_upgrade.jl")
+        include("test_super_k.jl")
     end
 end

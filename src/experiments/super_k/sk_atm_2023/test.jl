@@ -8,7 +8,7 @@ using Printf
 
 # Validation script for the Super-K analysis, comparing against the official
 # Super-Kamiokande I-V atmospheric oscillation results (Wendell et al., DOI:
-# 10.5281/zenodo.8401262).
+# 10.5281/zenodo.23934639, data release v2).
 #
 # Unlike deepcore/orca's test.jl, this does NOT recompute the profile scan from
 # scratch every run: a full (θ₂₃, Δm²₃₁) profiled scan over ~80 free parameters took
@@ -135,9 +135,11 @@ save(joinpath(@__DIR__, "test_output", "datamc.png"), fig2)
 open(joinpath(@__DIR__, "README.md"), "w") do io
     write(io, "# Super-Kamiokande I-V Atmospheric Neutrino Analysis\n ## Resources\n")
     write(io, """
-data source: Super-K I-V atmospheric neutrino data release, DOI: 10.5281/zenodo.8401262
+data source: Super-K I-V atmospheric neutrino data release, DOI: 10.5281/zenodo.23934639 (v2, 2026-11-04; v1: 10.5281/zenodo.8401262)
 Associated publication: "Atmospheric neutrino oscillation analysis with neutron tagging
 and an expanded fiducial volume in Super-Kamiokande I-V"
+
+Verification (data release v2): https://newtrinos-org.github.io/newtrinos-verifications/entries/10.1103_PhysRevD.109.072014/
 
 """)
     write(io, "\n## Test output plots\n")

@@ -1,8 +1,10 @@
 # Super-Kamiokande I-V Atmospheric Neutrino Analysis
  ## Resources
-data source: Super-K I-V atmospheric neutrino data release, DOI: 10.5281/zenodo.8401262
+data source: Super-K I-V atmospheric neutrino data release, DOI: 10.5281/zenodo.23934639 (v2, 2026-11-04; v1: 10.5281/zenodo.8401262)
 Associated publication: "Atmospheric neutrino oscillation analysis with neutron tagging
 and an expanded fiducial volume in Super-Kamiokande I-V"
+
+Verification (data release v2): https://newtrinos-org.github.io/newtrinos-verifications/entries/10.1103_PhysRevD.109.072014/
 
 
 ## Test output plots
