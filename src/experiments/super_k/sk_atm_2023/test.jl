@@ -139,6 +139,8 @@ data source: Super-K I-V atmospheric neutrino data release, DOI: 10.5281/zenodo.
 Associated publication: "Atmospheric neutrino oscillation analysis with neutron tagging
 and an expanded fiducial volume in Super-Kamiokande I-V"
 
+Verification (data release v2): https://newtrinos-org.github.io/newtrinos-verifications/entries/10.1103_PhysRevD.109.072014/
+
 """)
     write(io, "\n## Test output plots\n")
     write(io, "![Comparison](test_output/contours.png)\n")
