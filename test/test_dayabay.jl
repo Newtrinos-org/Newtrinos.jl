@@ -59,19 +59,19 @@ using Newtrinos
         params = db.params
         edges = collect(0.0:0.05:12.0)
         c = (edges[1:end-1] .+ edges[2:end]) ./ 2
-        sigma_E = D.eres(c, params.eres_a, params.eres_b, params.eres_c)
+        sigma_E = D.eres(c, params.dayabay_energy_resolution_a, params.dayabay_energy_resolution_b, params.dayabay_energy_resolution_c)
         for i in 30:10:200
             counts = zeros(length(c))
             counts[i] = 1
-            @test isapprox(sum(D.smear_bin_centres(counts, sigma_E, edges)), 1.0, rtol = 1e-6)
+            @test isapprox(sum(Newtrinos.Helpers.smear_bin_centres(counts, sigma_E, edges)), 1.0, rtol = 1e-6)
         end
         counts = rand(length(c))
         image = D.get_lsnl_correction()(edges, zeros(4))
         # events mapped above the last edge (12 MeV) are lost
         mask = (edges[1:end-1] .>= 0.5) .& (image[2:end] .<= 12.0)
-        @test isapprox(sum(D.project_to_bins(image, counts .* mask, edges)), sum(counts .* mask))
-        @test D.project_to_bins(edges, counts, edges) ≈ counts
-        idx = D.rebin_index(edges, [0.7, 1.3, 1.55, 12.0])
+        @test isapprox(sum(Newtrinos.Helpers.project_to_bins(image, counts .* mask, edges)), sum(counts .* mask))
+        @test Newtrinos.Helpers.project_to_bins(edges, counts, edges) ≈ counts
+        idx = Newtrinos.Helpers.rebin_index(edges, [0.7, 1.3, 1.55, 12.0])
         @test count(==(1), idx) == 12 && count(==(2), idx) == 5 && count(==(3), idx) == 209 && count(==(0), idx) == 14
     end
 
@@ -94,12 +94,12 @@ using Newtrinos
     end
 
     @testset "parameters" begin
-        @test length(params.acc_scale) == length(assets.detectors_6AD) + length(assets.detectors_8AD) + length(assets.detectors_7AD)
-        @test length(params.alpha_n_rate) == length(assets.detectors_6AD) + length(assets.detectors_8AD) + length(assets.detectors_7AD)
-        @test length(params.fast_n_unc_scale) == length(assets.EH_list) * length(assets.period_list)
-        @test length(params.lihe_unc_scale) == length(assets.EH_list) * length(assets.period_list)
-        @test length(params.iav_offdiag_scale) == length(assets.df_exp[!, "AD"])
-        @test length(params.lsnl_pull) == 4
+        @test length(params.dayabay_acc_scale) == length(assets.detectors_6AD) + length(assets.detectors_8AD) + length(assets.detectors_7AD)
+        @test length(params.dayabay_alpha_n_rate) == length(assets.detectors_6AD) + length(assets.detectors_8AD) + length(assets.detectors_7AD)
+        @test length(params.dayabay_fast_n_unc_scale) == length(assets.EH_list) * length(assets.period_list)
+        @test length(params.dayabay_lihe_unc_scale) == length(assets.EH_list) * length(assets.period_list)
+        @test length(params.dayabay_iav_offdiag_scale) == length(assets.df_exp[!, "AD"])
+        @test length(params.dayabay_lsnl_pull) == 4
     end
 
 end

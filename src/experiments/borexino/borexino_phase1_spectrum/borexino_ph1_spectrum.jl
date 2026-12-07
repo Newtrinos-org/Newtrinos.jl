@@ -114,10 +114,10 @@ function configure(physics=default_physics())
 end
 
 get_params(assets) = merge(NamedTuple(param_name(k) => get(assets.calibration, k, 1.0) for k in keys(BACKGROUNDS)),
-                           (borexino_ph1s_energy_scale = 0.0, borexino_ph1s_energy_reso = 0.0, borexino_ph1s_b8_scale = 0.0))
+                           (borexino_ph1s_energy_scale = 0.0, borexino_ph1s_energy_resolution = 0.0, borexino_ph1s_b8_scale = 0.0))
 
 get_priors() = merge(NamedTuple(param_name(k) => Uniform(0.0, BKG_UPPER) for k in keys(BACKGROUNDS)),
-                     (borexino_ph1s_energy_scale = Truncated(Normal(0, 1), -3, 3), borexino_ph1s_energy_reso = Truncated(Normal(0, 1), -3, 3),
+                     (borexino_ph1s_energy_scale = Truncated(Normal(0, 1), -3, 3), borexino_ph1s_energy_resolution = Truncated(Normal(0, 1), -3, 3),
                       borexino_ph1s_b8_scale = Truncated(Normal(0, 1), -3, 3)))
 
 function get_assets(physics)
@@ -160,7 +160,7 @@ Expected low-energy counts per bin of pp, ⁷Be, pep and CNO (columns), with the
 """
 function le_solar_counts(params, physics, assets)
     sf, R, site = physics.solar_flux, assets.response, assets.site
-    pulls = (scale = params.borexino_ph1s_energy_scale, reso = params.borexino_ph1s_energy_reso)
+    pulls = (scale = params.borexino_ph1s_energy_scale, reso = params.borexino_ph1s_energy_resolution)
     E = R.cont.E
     cont(c) = solar_common.es_rates(R.cont, sf.spectrum(c, E, params), solar_common.averaged_prob(physics, site, c, E, params)[:, 1]; pulls...)
     l7, lp = sf.lines.be7, sf.lines.pep

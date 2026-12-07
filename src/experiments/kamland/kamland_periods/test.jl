@@ -26,8 +26,8 @@ spec_pulls_cov = pulls["cov"]
 spec_pulls_mle = pulls["mle"]
 temp = UpperTriangular(spec_pulls_cov)
 temp += transpose(temp) - Diagonal(diag(temp))
-@reset priors.spectrum_pulls = MvNormal(spec_pulls_mle, temp)
-@reset p.spectrum_pulls = spec_pulls_mle
+@reset priors.reactor_spectrum_pulls = MvNormal(spec_pulls_mle, temp)
+@reset p.reactor_spectrum_pulls = spec_pulls_mle
 best = Newtrinos.find_mle(likelihood, distprod(; priors...), p)
 bf = best[3]
 th12_dm21 = Newtrinos.profile(likelihood, priors, OrderedDict(:θ₁₂ => 10, :Δm²₂₁ => 10), bf, cache_dir = "cache/th12_dm21", map_func=map_func)

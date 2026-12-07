@@ -85,7 +85,7 @@ Atmospheric experiments like DeepCore have detector systematics that model ice p
 ```julia
 deepcore = Newtrinos.deepcore.configure()
 deepcore.params
-# (deepcore_overall_norm = 1.0, deepcore_atm_muon_scale = 1.0,
+# (deepcore_overall_norm = 1.0, deepcore_atm_muon_norm = 1.0,
 #  deepcore_ice_absorption = 1.0, deepcore_ice_scattering = 1.0,
 #  deepcore_opt_eff_overall = 1.0, deepcore_rel_eff_p0 = 0.1, ...)
 

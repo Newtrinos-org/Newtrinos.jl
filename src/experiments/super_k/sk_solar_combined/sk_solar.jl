@@ -8,7 +8,7 @@ import ..Newtrinos: sk1_solar, sk2_solar, sk3_solar, sk4_solar
 """
 Super-Kamiokande solar ⁸B/hep spectra of several phases (default SK-I–IV) as one experiment, with the
 survival probabilities computed once per evaluation (shared site and energy grid). Each phase keeps its
-data, response, covariance and nuisance parameters (`sk1_solar_escale`, …), so the likelihood is the
+data, response, covariance and nuisance parameters (`sk1_solar_energy_scale`, …), so the likelihood is the
 product of the single-phase likelihoods (`Newtrinos.sk1_solar` … `sk4_solar`), up to the common zenith
 binning of the Earth regeneration (that of SK-I).
 

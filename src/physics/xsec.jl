@@ -47,8 +47,8 @@ struct Nominal <: XsecModel end
 Simple cross-section model applying global normalization factors.
 
 Provides two nuisance parameters:
-- `nc_norm`: neutral-current cross-section scale factor.
-- `nutau_cc_norm`: ``\\nu_\\tau`` charged-current cross-section scale factor.
+- `xsec_nc_norm`: neutral-current cross-section scale factor.
+- `xsec_nutau_cc_norm`: ``\\nu_\\tau`` charged-current cross-section scale factor.
 
 All other flavour/interaction combinations return unit scaling.
 """
@@ -224,14 +224,14 @@ get_weights(::Nominal) = (E; kwargs...) -> (params -> 1.0)
 """
     get_weights(cfg::SimpleScaling)
 
-`weights(E; flavour, anti, current, ...)` returns `params -> nc_norm` for NC, `params -> nutau_cc_norm`
+`weights(E; flavour, anti, current, ...)` returns `params -> xsec_nc_norm` for NC, `params -> xsec_nutau_cc_norm`
 for ντ CC and `params -> 1` otherwise (scalars; target, generator and process are ignored).
 """
 function get_weights(cfg::SimpleScaling)
     function weights(E; flavour::Symbol, anti::Bool = false, current::Symbol, kwargs...)
-        current === :NC && return params -> params.nc_norm
-        flavour === :nutau && return params -> params.nutau_cc_norm
-        return params -> one(params.nc_norm)
+        current === :NC && return params -> params.xsec_nc_norm
+        flavour === :nutau && return params -> params.xsec_nutau_cc_norm
+        return params -> one(params.xsec_nc_norm)
     end
 end
 
@@ -294,8 +294,8 @@ instead.
 """
 function get_params(cfg::SimpleScaling)
     (
-        nc_norm = 1.,
-        nutau_cc_norm = 1.,
+        xsec_nc_norm = 1.,
+        xsec_nutau_cc_norm = 1.,
     )
 end
 
@@ -317,8 +317,8 @@ A `NamedTuple` mapping parameter names to `Distributions.UnivariateDistribution`
 """
 function get_priors(cfg::SimpleScaling)
     (
-        nc_norm = Truncated(Normal(1, 0.2), 0.4, 1.6),
-        nutau_cc_norm = Truncated(Normal(1, 0.2), 0.4, 1.6),
+        xsec_nc_norm = Truncated(Normal(1, 0.2), 0.4, 1.6),
+        xsec_nutau_cc_norm = Truncated(Normal(1, 0.2), 0.4, 1.6),
     )
 end
 
@@ -367,7 +367,7 @@ Construct the cross-section scaling closure for the given model.
 ```julia
 scale(flav::Symbol, interaction::Symbol, params::NamedTuple) -> Real
 ```
-Returns `params.nc_norm` for NC interactions, `params.nutau_cc_norm` for ``\\nu_\\tau`` CC,
+Returns `params.xsec_nc_norm` for NC interactions, `params.xsec_nutau_cc_norm` for ``\\nu_\\tau`` CC,
 and `1.0` for everything else.
 
 **[`Differential_H2O`](@ref)** returns a function with signature:
@@ -391,11 +391,11 @@ A closure computing the cross-section scale factor.
 function get_scale(cfg::SimpleScaling)
     function scale(flav::Symbol, interaction::Symbol, params::NamedTuple)
         if interaction == :NC
-            return params.nc_norm
+            return params.xsec_nc_norm
         elseif flav == :nutau
-            return params.nutau_cc_norm
+            return params.xsec_nutau_cc_norm
         else
-            return one(params.nc_norm)
+            return one(params.xsec_nc_norm)
         end
     end
 end

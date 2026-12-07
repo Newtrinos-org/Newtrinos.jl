@@ -49,9 +49,9 @@ function get_params()
         
         # TAO only systematics
         tao_detection_epsilon = 1.0,
-        tao_res_a = 0.015,
-        tao_res_b = 0.0,
-        tao_res_c = 0.0,
+        tao_energy_resolution_a = 0.015,
+        tao_energy_resolution_b = 0.0,
+        tao_energy_resolution_c = 0.0,
         
         # TAO specific backgrounds
         tao_accidental_norm = 1.0,
@@ -67,9 +67,9 @@ function get_priors()
         junotao_shape_eps = Normal(0,1),
 
         tao_detection_epsilon = Truncated(Normal(1.0, 0.005), 0.0, Inf),
-        tao_res_a = Truncated(Normal(0.015, 0.015 * 0.05), 0.0, Inf),
-        tao_res_b = Truncated(Normal(0.0, 0.001), 0.0, Inf),
-        tao_res_c = Truncated(Normal(0.0, 0.001), 0.0, Inf),
+        tao_energy_resolution_a = Truncated(Normal(0.015, 0.015 * 0.05), 0.0, Inf),
+        tao_energy_resolution_b = Truncated(Normal(0.0, 0.001), 0.0, Inf),
+        tao_energy_resolution_c = Truncated(Normal(0.0, 0.001), 0.0, Inf),
         
         tao_accidental_norm = Truncated(Normal(1.0, 0.20), 0.0, Inf),
         tao_fast_neutron_norm = Truncated(Normal(1.0, 0.30), 0.0, Inf),
@@ -214,7 +214,7 @@ function get_expected(params, physics, assets)
     unosc_counts_density = assets.no_osc_interp.(E_nu)
     spectrum_before_smearing = (unosc_counts_density .* prob_weighted_flat) .* assets.LIVETIME_DAYS .* bin_width_mev
 
-    sigma_res_val = @. sqrt(params.tao_res_a^2 * abs(E_vis_corr) + params.tao_res_b^2 * E_vis_corr^2 + params.tao_res_c^2)
+    sigma_res_val = @. sqrt(params.tao_energy_resolution_a^2 * abs(E_vis_corr) + params.tao_energy_resolution_b^2 * E_vis_corr^2 + params.tao_energy_resolution_c^2)
     smeared_signal = smear(E_vis_corr, spectrum_before_smearing, sigma_res_val, width=200)
 
     Δshape_values = assets.shape_unc_interp.(E_vis_corr)
@@ -251,7 +251,7 @@ function get_plot(physics, assets)
         prob_weighted_flat = physics.osc.osc_prob(E_nu./1e3, L_km, params; anti=true)[:, 1, 1, 1]
         unosc_counts_density = assets.no_osc_interp.(E_nu)
         spectrum_before_smearing = (unosc_counts_density .* prob_weighted_flat) .* assets.LIVETIME_DAYS .* bin_width_mev
-        sigma_res_val = @. sqrt(params.tao_res_a^2 * abs(E_vis_corr) + params.tao_res_b^2 * E_vis_corr^2 + params.tao_res_c^2)
+        sigma_res_val = @. sqrt(params.tao_energy_resolution_a^2 * abs(E_vis_corr) + params.tao_energy_resolution_b^2 * E_vis_corr^2 + params.tao_energy_resolution_c^2)
         smeared_signal = smear(collect(E_vis), spectrum_before_smearing, sigma_res_val, width=200)
         
         total_model = get_expected(params, physics, assets)

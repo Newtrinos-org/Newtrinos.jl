@@ -12,13 +12,13 @@ using Newtrinos
         params_d = Newtrinos.sns_flux.get_params(true)
         priors_d = Newtrinos.sns_flux.get_priors(true)
         @test keys(params_d) == keys(priors_d)
-        @test params_d.flux_norm ≈ mean(priors_d.flux_norm) atol=0.05
+        @test params_d.sns_flux_norm ≈ mean(priors_d.sns_flux_norm) atol=0.05
 
         # use_data = false
         params_s = Newtrinos.sns_flux.get_params(false)
         priors_s = Newtrinos.sns_flux.get_priors(false)
         @test keys(params_s) == keys(priors_s)
-        @test params_s.sns_nu_per_POT ≈ mean(priors_s.sns_nu_per_POT) atol=0.005
+        @test params_s == params_d && priors_s == priors_d   # one shared yield normalisation in both modes
     end
 
     @testset "Data loading (use_data=true)" begin
@@ -26,8 +26,7 @@ using Newtrinos
 
         # check output objects
         @test sf isa Newtrinos.sns_flux.SNSFlux
-        @test haskey(sf.params, :flux_norm)
-        @test !haskey(sf.params, :sns_nu_per_POT)
+        @test keys(sf.params) == (:sns_flux_norm,)
         @test haskey(sf.assets, :flux_e_bar)
 
         # Energy grid: sorted, non-negative, bounded by ecut = mmu/2
@@ -116,15 +115,14 @@ using Newtrinos
 
         # check output objects
         @test sf isa Newtrinos.sns_flux.SNSFlux
-        @test !haskey(sf.params, :flux_norm)
-        @test haskey(sf.params, :sns_nu_per_POT)
+        @test keys(sf.params) == (:sns_flux_norm,)
         @test !haskey(sf.assets, :flux_e_bar)
 
         # Total = sum of components
         @test result.total_flux ≈ result.flux_mu .+ result.flux_e .+ result.flux_mu_bar
 
-        # SNSFlux flux Components = assets flux * sns_nu_per_POT
-        ν = sf.params.sns_nu_per_POT
+        # SNSFlux flux Components = assets flux * nominal yield * sns_flux_norm
+        ν = Newtrinos.sns_flux.SNS_NU_PER_POT * sf.params.sns_flux_norm
         @test result.flux_mu ≈ sf.assets.flux_mu .* ν
         @test result.flux_e ≈ sf.assets.flux_e .* ν
         @test result.flux_mu_bar ≈ sf.assets.flux_mu_bar .* ν
@@ -138,24 +136,24 @@ using Newtrinos
         @test haskey(result, :T)
         @test haskey(result, :flux_e_bar)
 
-        # Total = (sum of all four components) * flux_norm
+        # Total = (sum of all four components) * sns_flux_norm
         raw_total = result.flux_mu .+ result.flux_e .+ result.flux_mu_bar .+ result.flux_e_bar
-        @test result.total_flux ≈ raw_total .* sf.params.flux_norm
+        @test result.total_flux ≈ raw_total .* sf.params.sns_flux_norm
 
-        # Component fluxes are NOT scaled by flux_norm (only total is)
+        # Component fluxes are NOT scaled by sns_flux_norm (only total is)
         @test result.flux_mu ≈ sf.assets.flux_mu
         @test result.flux_e ≈ sf.assets.flux_e
         @test result.flux_mu_bar ≈ sf.assets.flux_mu_bar
         @test result.flux_e_bar ≈ sf.assets.flux_e_bar
 
-        # flux_norm scaling: 2x norm → 2x total, components unchanged
-        result_2x = sf.flux((flux_norm = 2.0, flux_onset = 0.0))
+        # sns_flux_norm scaling: 2x norm → 2x total, components unchanged
+        result_2x = sf.flux((sns_flux_norm = 2.0,))
         @test result_2x.total_flux ≈ 2.0 .* result.total_flux
         @test result_2x.flux_mu ≈ result.flux_mu
         @test result_2x.flux_e ≈ result.flux_e
 
-        # flux_onset shifts the time histogram (a nonzero shift changes the binning)
-        result_shifted = sf.flux((flux_norm = 1.0, flux_onset = 200.0))
+        # a timing offset shifts the time histogram (a nonzero shift changes the binning)
+        result_shifted = sf.flux((sns_flux_norm = 1.0,); time_shift = 200.0)
         @test !(result_shifted.flux_mu ≈ result.flux_mu)
         @test all(result_shifted.flux_mu .>= 0)
         @test size(result_shifted.flux_mu) == size(result.flux_mu)

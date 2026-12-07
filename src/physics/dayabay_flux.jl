@@ -84,8 +84,8 @@ function get_params(flux::DayaBayFlux; datadir = datadir, N_pulls = 19)
     spectrum_pulls = zeros(N_pulls)
 
     params = (;
-        energy_per_fission,
-        spectrum_pulls,
+        reactor_energy_per_fission = energy_per_fission,
+        reactor_spectrum_pulls = spectrum_pulls,
     )
     return params
 end
@@ -103,8 +103,8 @@ function get_priors(flux::DayaBayFlux; datadir = datadir, N_pulls = 19)
     spectrum_pulls = Distributions.Uniform.(-ones(N_pulls), ones(N_pulls))
 
     priors = (;
-        energy_per_fission,
-        spectrum_pulls,
+        reactor_energy_per_fission = energy_per_fission,
+        reactor_spectrum_pulls = spectrum_pulls,
     )
 
 end
@@ -298,7 +298,7 @@ function get_flux_on_mesh(cfg::DayaBayFlux; datadir = datadir, average = false, 
 
     # SNF: fissions per second of a reactor at nominal thermal power, fission fractions and energies per fission
     default_params = get_params(cfg, datadir=datadir, N_pulls=N_pulls)
-    fissions_per_second_nom_bar_nom_th_power = GJ_to_MeV / sum(fractions .* default_params.energy_per_fission)
+    fissions_per_second_nom_bar_nom_th_power = GJ_to_MeV / sum(fractions .* default_params.reactor_energy_per_fission)
 
     function on_mesh(E::AbstractVector)
         #shape for each isotope

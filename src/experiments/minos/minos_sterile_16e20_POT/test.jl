@@ -23,8 +23,8 @@ priors = Newtrinos.get_priors(experiments)
 @reset priors.Δm²₂₁ = p.Δm²₂₁
 @reset priors.θ₁₂ = p.θ₁₂
 @reset priors.δCP = p.δCP
-@reset priors.nc_norm = p.nc_norm
-@reset priors.nutau_cc_norm = p.nutau_cc_norm
+@reset priors.xsec_nc_norm = p.xsec_nc_norm
+@reset priors.xsec_nutau_cc_norm = p.xsec_nutau_cc_norm
 @reset priors.θ₁₃ = Truncated(Normal(0.156, 0.008), 0.13, 0.18)
 
 result = Newtrinos.profile(likelihood, priors, vars_to_scan, p, cache_dir="test")

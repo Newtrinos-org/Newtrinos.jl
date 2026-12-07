@@ -24,7 +24,7 @@ const CL_XSEC_UNC = 0.033     # 1σ, from the ⁸B cross section (Bahcall et al.
 Detection cross sections for solar neutrino experiments.
 
 # Fields
-- `params`, `priors`: `cl_xsec_sigma` and `ga_xsec_sigma`, cross-section uncertainties of the
+- `params`, `priors`: `solar_xsec_cl` and `solar_xsec_ga`, cross-section uncertainties of the
   radiochemical experiments in units of standard deviations (prior `Normal(0, 1)`).
 - `dσdT_es::Function`: `dσdT_es(flavour, E, T)`, differential ν–e elastic scattering cross
   section [cm² MeV⁻¹] for neutrino energy `E` and electron recoil kinetic energy `T` [MeV];
@@ -46,8 +46,8 @@ Create the solar detection cross-section module.
 """
 function configure()
     SolarXsec(
-        params = (cl_xsec_sigma = 0.0, ga_xsec_sigma = 0.0),
-        priors = (cl_xsec_sigma = Truncated(Normal(0.0, 1.0), -3, 3), ga_xsec_sigma = Truncated(Normal(0.0, 1.0), -3, 3)),
+        params = (solar_xsec_cl = 0.0, solar_xsec_ga = 0.0),
+        priors = (solar_xsec_cl = Truncated(Normal(0.0, 1.0), -3, 3), solar_xsec_ga = Truncated(Normal(0.0, 1.0), -3, 3)),
         dσdT_es = dσdT_es,
         capture = get_capture(),
     )
@@ -147,7 +147,7 @@ end
     get_capture() -> Function
 
 Absorption cross sections on ³⁷Cl (Bahcall et al. 1996) and ⁷¹Ga (Bahcall 1997), with
-uncertainties steered by `cl_xsec_sigma` (fully correlated 3.3% scale) and `ga_xsec_sigma`
+uncertainties steered by `solar_xsec_cl` (fully correlated 3.3% scale) and `solar_xsec_ga`
 (interpolation towards the energy-dependent ±3σ tables).
 """
 function get_capture()
@@ -159,9 +159,9 @@ function get_capture()
     σ_ga_p3 = threshold_interpolation(ga[:, 1], ga[:, 4] .* 1e-46, GA_THRESHOLD)
     function capture(target::Symbol, E, params)
         if target == :cl37
-            return σ_cl(E) * (1 + CL_XSEC_UNC * params.cl_xsec_sigma)
+            return σ_cl(E) * (1 + CL_XSEC_UNC * params.solar_xsec_cl)
         elseif target == :ga71
-            s = params.ga_xsec_sigma
+            s = params.solar_xsec_ga
             σ = σ_ga(E)
             return σ + s / 3 * (s >= 0 ? σ_ga_p3(E) - σ : σ - σ_ga_m3(E))
         end

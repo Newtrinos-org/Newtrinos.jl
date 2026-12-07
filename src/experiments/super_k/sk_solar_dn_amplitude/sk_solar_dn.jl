@@ -104,7 +104,7 @@ end
 Expected day/night asymmetry of the SK-IV ⁸B + hep rate above `E_min`.
 """
 function expected_adn(params, physics, assets)
-    p = merge(params, (sk4_solar_escale = 0.0, sk4_solar_ereso = 0.0, sk4_solar_norm = 0.0))
+    p = merge(params, (sk4_solar_energy_scale = 0.0, sk4_solar_energy_resolution = 0.0, sk4_solar_norm = 0.0))
     e = sk_solar_common.get_expected(sk4_solar.PHASE, p, physics, assets.sk)
     D, N = sum(e[assets.day]), sum(e[assets.night])
     100 * (D - N) / ((D + N) / 2)

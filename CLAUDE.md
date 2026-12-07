@@ -76,6 +76,8 @@ likelihood = Newtrinos.generate_likelihood(experiments)
 
 **Experiment parameters are detector-specific.** Physics shared between experiments (flux, cross sections, oscillations) has its parameters only in the physics modules. Experiment normalisations that absorb several systematics (flux, cross section, detector) are named `<exp>_overall_norm` (`deepcore_overall_norm`, `orca_overall_norm`, `kamland_overall_norm`, `t2k_overall_norm`, `sk_overall_norm`; Super-K's energy bands `sk_low_norm`, `sk_mid_norm`, `sk_high_norm`), never `*_flux_*`.
 
+**Parameter names.** Every parameter carries its owner's prefix: physics modules `xsec_*`, `keystone_*`, `atm_flux_*`, `solar_*` (also `solar_xsec_cl/ga`), `reactor_*` (`reactor_energy_per_fission`, `reactor_spectrum_pulls`), `sns_flux_norm`, `cevns_xsec_*`; experiments `<exp>_*` (e.g. `dayabay_*`, `kamland_*`, `sk_*`, `sk1_solar_*`, `borexino_ph3_*`, `coherent_csi_*`). Common kinds use one suffix: `_overall_norm`, `<what>_norm` (e.g. `orca_hpt_norm`, `orca_atm_muon_norm`, `deepcore_atm_muon_norm`), `_energy_scale`, `_energy_resolution[_a/b/c]`; reactor fuel `<exp>[_<reactor>]_fission_fractions`, `_neq_scale`, `_snf_scale`, `_thermal_power_scale` (Daya Bay per reactor: `dayabay_R<i>_...`).
+
 **Parameters flow as NamedTuples** throughout the codebase. `get_params`/`get_priors` merge across all physics and experiment modules using `safe_merge` (checks for conflicts). Use `@reset` from Accessors.jl to modify individual fields.
 
 **ForwardDiff compatibility** is critical. The oscillation code runs in the inner loop of gradient-based optimization. Avoid `Float64` literals that would strip Dual numbers; use `zero(T)`, `one(T)`, `promote_type`. Never convert computed values to concrete float types.
