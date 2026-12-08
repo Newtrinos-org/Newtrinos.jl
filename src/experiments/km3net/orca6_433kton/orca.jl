@@ -102,33 +102,33 @@ end
 function get_params()
     params = (
         orca_energy_scale = 1.,
-        orca_norm_all = 1.,
-        orca_norm_hpt = 1.,
-        orca_norm_showers = 1.,
-        orca_norm_muons = 1.,
-        orca_norm_he = 1.,
+        orca_overall_norm = 1.,
+        orca_hpt_norm = 1.,
+        orca_showers_norm = 1.,
+        orca_atm_muon_norm = 1.,
+        orca_he_norm = 1.,
         )
 end
 
 function get_priors()
     priors = (
         orca_energy_scale = Truncated(Normal(1., 0.09), 0.7, 1.3),
-        orca_norm_all = Uniform(0.5, 1.5),
-        orca_norm_hpt = Uniform(0.5, 1.5),
-        orca_norm_showers = Uniform(0.5, 1.5),
-        orca_norm_muons = Uniform(0., 2.),
-        orca_norm_he = Truncated(Normal(1, 0.5), 0., 3.),
+        orca_overall_norm = Uniform(0.5, 1.5),
+        orca_hpt_norm = Uniform(0.5, 1.5),
+        orca_showers_norm = Uniform(0.5, 1.5),
+        orca_atm_muon_norm = Uniform(0., 2.),
+        orca_he_norm = Truncated(Normal(1, 0.5), 0., 3.),
         )
 end
 
 # Histogram one MC channel straight from the oscillated flux on the true (E, cosθ) grid: each MC
-# row adds lifetime · W · flux[true bin] (× orca_norm_he for high-energy rows) to its reco bin.
+# row adds lifetime · W · flux[true bin] (× orca_he_norm for high-energy rows) to its reco bin.
 # CC rows use the flux oscillated into the channel's flavour j; NC rows (provided only for Pdg ±14,
 # standing for NC of all flavours) use the flavour-blind total active flux `p_flux_nc`.
 # Gathering and filling in one loop avoids per-event temporary arrays (~600k MC rows, 104 bytes per
 # element for Dual{12}), which otherwise dominate allocations and GC time under ForwardDiff.
 function make_hist_per_channel(mc, p_flux, p_flux_nc, j, lifetime_seconds, params, assets, xw)
-    he_factor = params.orca_norm_he - 1.
+    he_factor = params.orca_he_norm - 1.
     T = typeof(lifetime_seconds * first(mc.W) * first(p_flux) * (first(mc.he_mask) * he_factor + 1.0) * first(xw))
     hist = zeros(T, assets.reco_shape)
     W, ef, cf, he = mc.W, mc.E_true_bin, mc.Ct_true_bin, mc.he_mask
@@ -184,7 +184,7 @@ function get_expected(params, physics, assets)
     hists_nc = sum(h[:, :, :, 1] for h in hists)
 
     hists_cc = hists.nue[:, :, :, 2] .+ hists.nuebar[:, :, :, 2] .+ hists.numu[:, :, :, 2] .+ hists.numubar[:, :, :, 2] .+ (hists.nutau[:, :, :, 2] .+ hists.nutaubar[:, :, :, 2])
-    expected = (assets.muon_hist * params.orca_norm_muons .+ hists_nc .+ hists_cc) * params.orca_norm_all
+    expected = (assets.muon_hist * params.orca_atm_muon_norm .+ hists_nc .+ hists_cc) * params.orca_overall_norm
 
     # Poisson > 0
     expected = max.(1e-2, (expected))
@@ -192,8 +192,8 @@ function get_expected(params, physics, assets)
     c = cut(expected)
     
     return (
-        hpt = c.hpt * params.orca_norm_hpt,
-        showers = c.showers * params.orca_norm_showers,
+        hpt = c.hpt * params.orca_hpt_norm,
+        showers = c.showers * params.orca_showers_norm,
         lpt = c.lpt
     )
         

@@ -85,7 +85,7 @@ using LinearAlgebra
         xs = Newtrinos.xsec.configure()
 
         function xsec_func(x)
-            p = (nc_norm=x[1], nutau_cc_norm=x[2])
+            p = (xsec_nc_norm=x[1], xsec_nutau_cc_norm=x[2])
             # Should return Dual type for all branches
             a = xs.scale(:nue, :NC, p)
             b = xs.scale(:nutau, :CC, p)
@@ -95,7 +95,7 @@ using LinearAlgebra
 
         x0 = [1.0, 1.0]
         g = ForwardDiff.gradient(xsec_func, x0)
-        @test g[1] ≈ 1.0  # d/d(nc_norm) of nc_norm + nutau + 1 = 1
-        @test g[2] ≈ 1.0  # d/d(nutau_cc_norm) = 1
+        @test g[1] ≈ 1.0  # d/d(xsec_nc_norm) of xsec_nc_norm + nutau + 1 = 1
+        @test g[2] ≈ 1.0  # d/d(xsec_nutau_cc_norm) = 1
     end
 end

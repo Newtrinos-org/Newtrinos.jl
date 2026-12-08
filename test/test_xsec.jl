@@ -11,18 +11,18 @@ using ForwardDiff
     @testset "SimpleScaling scale function" begin
         xs = Newtrinos.xsec.configure()
 
-        # NC interaction returns nc_norm
-        @test xs.scale(:numu, :NC, xs.params) == xs.params.nc_norm
-        @test xs.scale(:nue, :NC, xs.params) == xs.params.nc_norm
+        # NC interaction returns xsec_nc_norm
+        @test xs.scale(:numu, :NC, xs.params) == xs.params.xsec_nc_norm
+        @test xs.scale(:nue, :NC, xs.params) == xs.params.xsec_nc_norm
 
-        # nutau CC returns nutau_cc_norm
-        @test xs.scale(:nutau, :CC, xs.params) == xs.params.nutau_cc_norm
+        # nutau CC returns xsec_nutau_cc_norm
+        @test xs.scale(:nutau, :CC, xs.params) == xs.params.xsec_nutau_cc_norm
 
         # Other CC returns 1.0 (type-stable with params)
         @test xs.scale(:numu, :CC, xs.params) ≈ 1.0
 
         # With modified params
-        mod_params = (nc_norm=1.5, nutau_cc_norm=0.8)
+        mod_params = (xsec_nc_norm=1.5, xsec_nutau_cc_norm=0.8)
         @test xs.scale(:nue, :NC, mod_params) == 1.5
         @test xs.scale(:nutau, :CC, mod_params) == 0.8
     end
@@ -179,7 +179,7 @@ using ForwardDiff
         @test xs.weights(E; flavour=:numu, anti=false, current=:CC, target=:H2O, generator=:NEUT5_4_0)(xs.params) == 1.0
         xs = Newtrinos.xsec.configure()
         kw = (anti=false, target=:H2O, generator=:GENIE2_12)
-        p = (nc_norm=1.3, nutau_cc_norm=0.7)
+        p = (xsec_nc_norm=1.3, xsec_nutau_cc_norm=0.7)
         @test xs.weights(E; flavour=:numu, current=:NC, kw...)(p) == 1.3
         @test xs.weights(E; flavour=:nutau, current=:CC, kw...)(p) == 0.7
         @test xs.weights(E; flavour=:numu, current=:CC, kw...)(p) == 1.0

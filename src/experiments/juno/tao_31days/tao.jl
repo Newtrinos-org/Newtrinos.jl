@@ -48,19 +48,19 @@ end
 
 function get_params()
 
-    tao_taishan_ffs = ones(4)
-    tao_reactor_thermal_power_scale = 1.0
-    tao_e_scale = 1.0
+    tao_taishan_fission_fractions = ones(4)
+    tao_thermal_power_scale = 1.0
+    tao_energy_scale = 1.0
     tao_lsnl_pull = 0.0
     tao_lsnl_juno_pull = 0.
-    tao_eres_pull = 0.0
+    tao_energy_resolution = 0.0
     tao_efficiency = 0.466
 
     params = (;
-        tao_eres_pull,
-        tao_e_scale,
-        tao_taishan_ffs,
-        tao_reactor_thermal_power_scale,
+        tao_energy_resolution,
+        tao_energy_scale,
+        tao_taishan_fission_fractions,
+        tao_thermal_power_scale,
         tao_lsnl_pull,
         tao_lsnl_juno_pull,
         tao_efficiency,
@@ -86,24 +86,24 @@ function get_priors()
     corr_mat = hcat(data["correlations"]["fission_fractions_scale"]["matrix"]...)
 
     cov_mat = corr_mat .* scale
-    tao_taishan_ffs = MvNormal(mu, cov_mat)
+    tao_taishan_fission_fractions = MvNormal(mu, cov_mat)
 
     tps_mu = 1.0
     tps_sigma = tps_mu * 0.02
-    tao_reactor_thermal_power_scale = Normal(tps_mu, tps_sigma)
-    tao_reactor_thermal_power_scale = 1.0
+    tao_thermal_power_scale = Normal(tps_mu, tps_sigma)
+    tao_thermal_power_scale = 1.0
 
-    tao_e_scale = Normal(1., 0.006)
+    tao_energy_scale = Normal(1., 0.006)
     tao_efficiency = Normal(0.466, 0.05)
     tao_lsnl_pull = Normal(0.0, 1.0)
     tao_lsnl_juno_pull = Normal(0.0, 1.0)
-    tao_eres_pull = Normal(0.0, 1.0)
+    tao_energy_resolution = Normal(0.0, 1.0)
 
     priors = (;
-        tao_eres_pull,
-        tao_e_scale,
-        tao_taishan_ffs,
-        tao_reactor_thermal_power_scale,
+        tao_energy_resolution,
+        tao_energy_scale,
+        tao_taishan_fission_fractions,
+        tao_thermal_power_scale,
         tao_lsnl_pull,
         tao_lsnl_juno_pull,
         tao_efficiency,
@@ -235,8 +235,8 @@ function get_forward_model(physics, assets; debug = false)
 
 
     function reactor_fluxes(params)
-        main, neq, snf, correction = mesh_flux(params.tao_reactor_thermal_power_scale, params.energy_per_fission,
-            params.tao_taishan_ffs, params.spectrum_pulls, zeros(4), 0.0, 1)
+        main, neq, snf, correction = mesh_flux(params.tao_thermal_power_scale, params.reactor_energy_per_fission,
+            params.tao_taishan_fission_fractions, params.reactor_spectrum_pulls, zeros(4), 0.0, 1)
         (main .* correction .+ neq, snf)
     end
     L = assets.Baseline_m
@@ -258,14 +258,14 @@ function get_forward_model(physics, assets; debug = false)
 
     function forward_model(params)
         T = promote_type(
-                eltype(params.tao_eres_pull),
-                eltype(params.tao_reactor_thermal_power_scale),
-                eltype(params.tao_taishan_ffs),
-                eltype(params.tao_e_scale),
+                eltype(params.tao_energy_resolution),
+                eltype(params.tao_thermal_power_scale),
+                eltype(params.tao_taishan_fission_fractions),
+                eltype(params.tao_energy_scale),
                 eltype(params.tao_lsnl_pull),
                 eltype(params.tao_lsnl_juno_pull),
-                eltype(params.spectrum_pulls),
-                eltype(params.energy_per_fission),
+                eltype(params.reactor_spectrum_pulls),
+                eltype(params.reactor_energy_per_fission),
             )
 
         fluxes = reactor_fluxes(params)
@@ -283,8 +283,8 @@ function get_forward_model(physics, assets; debug = false)
         #as for the dayabat IAV matrix (same physical concept)
         #this also applies the lsnl directly, hence the binning stays the same in this step
         lsnl_func(x) = lsnl(x, params.tao_lsnl_pull, params.tao_lsnl_juno_pull)
-        evis_spectrum = Newtrinos.TAOLeakage.fold(R, spec, lsnl_func, scale=params.tao_e_scale)  
-        scaled_eres = eres(E_vis_c, params.tao_eres_pull)
+        evis_spectrum = Newtrinos.TAOLeakage.fold(R, spec, lsnl_func, scale=params.tao_energy_scale)  
+        scaled_eres = eres(E_vis_c, params.tao_energy_resolution)
         erec_spectrum = Newtrinos.Helpers.smear_erf(evis_spectrum, scaled_eres, E_vis_edges)
         coarse_counts = Newtrinos.Helpers.rebin(erec_spectrum, final_rebin_idx, length(E_ana) - 1) .* params.tao_efficiency
         if debug

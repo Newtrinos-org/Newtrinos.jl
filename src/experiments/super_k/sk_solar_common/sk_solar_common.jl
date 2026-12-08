@@ -73,8 +73,8 @@ end
 
 param(phase, s) = Symbol(phase.name, :_, s)
 
-get_params(phase::SKPhase) = NamedTuple{(param(phase, :escale), param(phase, :ereso), param(phase, :norm))}((0.0, 0.0, 0.0))
-get_priors(phase::SKPhase) = NamedTuple{(param(phase, :escale), param(phase, :ereso), param(phase, :norm))}(
+get_params(phase::SKPhase) = NamedTuple{(param(phase, :energy_scale), param(phase, :energy_resolution), param(phase, :norm))}((0.0, 0.0, 0.0))
+get_priors(phase::SKPhase) = NamedTuple{(param(phase, :energy_scale), param(phase, :energy_resolution), param(phase, :norm))}(
     ntuple(_ -> Truncated(Normal(0.0, 1.0), -3, 3), 3))
 
 """
@@ -204,7 +204,7 @@ Expected rate [events/kton/year] of each data sample; `Pe` from [`solar_probabil
 function get_expected(phase::SKPhase, params, physics, assets,
                       Pe = solar_probabilities(physics, assets.site, assets.resp.E, params))
     sf, resp = physics.solar_flux, assets.resp
-    pulls = (scale = params[param(phase, :escale)], reso = params[param(phase, :ereso)])
+    pulls = (scale = params[param(phase, :energy_scale)], reso = params[param(phase, :energy_resolution)])
     c = assets.corr
     # rates per energy bin (rows) and zenith column [day, night bins...] (columns)
     function rates(comp, rate0, mc)

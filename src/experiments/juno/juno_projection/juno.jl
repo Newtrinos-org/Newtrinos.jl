@@ -46,9 +46,9 @@ function get_params()
         junotao_energy_scale = 1.0,      
         juno_detection_epsilon = 1.0,
         
-        juno_res_a = 0.0261,
-        juno_res_b = 0.0082 ,
-        juno_res_c = 0.0123,
+        juno_energy_resolution_a = 0.0261,
+        juno_energy_resolution_b = 0.0082 ,
+        juno_energy_resolution_c = 0.0123,
     
         junotao_shape_eps   = 0.0,
         juno_geo_shape_eps = 0.0,
@@ -69,9 +69,9 @@ function get_priors()
         junotao_energy_scale = Truncated(Normal(1.0, 0.005), 0.0, Inf),
         juno_detection_epsilon = Truncated(Normal(1.0, 0.01), 0.0, Inf),
 
-        juno_res_a = Truncated(Normal(0.0261, 0.0002), 0.0, Inf),
-        juno_res_b = Truncated(Normal(0.0082, 0.0001), 0.0, Inf),
-        juno_res_c = Truncated(Normal(0.0123, 0.0004), 0.0, Inf),
+        juno_energy_resolution_a = Truncated(Normal(0.0261, 0.0002), 0.0, Inf),
+        juno_energy_resolution_b = Truncated(Normal(0.0082, 0.0001), 0.0, Inf),
+        juno_energy_resolution_c = Truncated(Normal(0.0123, 0.0004), 0.0, Inf),
         
         junotao_shape_eps = Normal(0,1),
         juno_geo_shape_eps = Normal(0,1),
@@ -305,9 +305,9 @@ function get_expected(params, physics, assets)
     Δshape_values_signal = assets.shape_unc_interp.(E_vis_corr)
     spectrum_with_reactor_shape_sys = spectrum_before_reactor_shape_and_smearing .* (1.0 .+ params.junotao_shape_eps .* Δshape_values_signal)
 
-    current_res_a = params.juno_res_a
-    current_res_b = params.juno_res_b
-    current_res_c = params.juno_res_c
+    current_res_a = params.juno_energy_resolution_a
+    current_res_b = params.juno_energy_resolution_b
+    current_res_c = params.juno_energy_resolution_c
     
     sigma_res_val = @. sqrt(current_res_a^2 * abs(E_vis_corr) + current_res_b^2 * E_vis_corr^2 + current_res_c^2)
     sigma_res_val = max.(sigma_res_val, 1e-9)

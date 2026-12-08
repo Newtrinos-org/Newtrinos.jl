@@ -77,9 +77,9 @@ function get_params()
     #use fraction_scale separately? re-use from dayabay model?
     # one entry per isotope
     # one set of parameter for all reactor cores assumed
-    juno_taishan_ffs = ones(4)
-    juno_yangjiang_ffs = ones(4)
-    juno_dayabay_ffs = ones(4)
+    juno_taishan_fission_fractions = ones(4)
+    juno_yangjiang_fission_fractions = ones(4)
+    juno_dayabay_fission_fractions = ones(4)
 
     reactor_thermal_power_scale = ones(9)
 
@@ -102,12 +102,12 @@ function get_params()
         juno_yangjiang_neq_scale =juno_yangjiang_neq_scale,
         juno_dayabay_neq_scale = juno_dayabay_neq_scale,        
         juno_efficiency = efficiency,
-        juno_reactor_thermal_power_scale = reactor_thermal_power_scale,
-        juno_taishan_ffs = juno_taishan_ffs,
-        juno_yangjiang_ffs = juno_yangjiang_ffs,
-        juno_dayabay_ffs = juno_dayabay_ffs,
-        juno_eres_unc_scale = eres_unc_scale,
-        juno_e_scale = e_scale,
+        juno_thermal_power_scale = reactor_thermal_power_scale,
+        juno_taishan_fission_fractions = juno_taishan_fission_fractions,
+        juno_yangjiang_fission_fractions = juno_yangjiang_fission_fractions,
+        juno_dayabay_fission_fractions = juno_dayabay_fission_fractions,
+        juno_energy_resolution = eres_unc_scale,
+        juno_energy_scale = e_scale,
         juno_lsnl_pull = lsnl_pull,
     )
 
@@ -155,9 +155,9 @@ function get_priors()
     corr_mat = hcat(data["correlations"]["fission_fractions_scale"]["matrix"]...)
 
     cov_mat = corr_mat .* scale
-    juno_taishan_ffs = MvNormal(mu, cov_mat)
-    juno_yangjiang_ffs = MvNormal(mu, cov_mat)
-    juno_dayabay_ffs = MvNormal(mu, cov_mat)
+    juno_taishan_fission_fractions = MvNormal(mu, cov_mat)
+    juno_yangjiang_fission_fractions = MvNormal(mu, cov_mat)
+    juno_dayabay_fission_fractions = MvNormal(mu, cov_mat)
 
     # spent nuclear fuel, assumes correlation within plant, uncorrelated between plants
     # snf correction
@@ -205,12 +205,12 @@ function get_priors()
         juno_taishan_snf_scale = juno_taishan_snf_scale,
         juno_yangjiang_snf_scale = juno_yangjiang_snf_scale,
         juno_dayabay_snf_scale = juno_dayabay_snf_scale,
-        juno_taishan_ffs = juno_taishan_ffs,
-        juno_yangjiang_ffs = juno_yangjiang_ffs,
-        juno_dayabay_ffs = juno_dayabay_ffs,
-        juno_reactor_thermal_power_scale = thermal_power_scale,
-        juno_e_scale = e_scale,
-        juno_eres_unc_scale = eres_unc_scale,
+        juno_taishan_fission_fractions = juno_taishan_fission_fractions,
+        juno_yangjiang_fission_fractions = juno_yangjiang_fission_fractions,
+        juno_dayabay_fission_fractions = juno_dayabay_fission_fractions,
+        juno_thermal_power_scale = thermal_power_scale,
+        juno_energy_scale = e_scale,
+        juno_energy_resolution = eres_unc_scale,
         juno_lsnl_pull = lsnl_pull,
     )
 end
@@ -387,12 +387,13 @@ function get_forward_model(physics, assets; debug = false)
     eres_corr(pulls) =  @. (1 + pulls[k] + t * (pulls[k+1] - pulls[k]))
 
     load_factor = assets.reactors[!, "load_factor"]
-    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, fine_binning_Edep)
+    mesh = Newtrinos.Helpers.ibd_integral_mesh(physics.xsec, E_fine)
     E_nu_mesh = mesh.E_nu_mesh
     integral_weights = mesh.integral_weights
     NQ = mesh.NQ
     NFc = mesh.NFc
     NF = length(E_nu_mesh)
+    E_nu_GeV = E_nu_mesh ./ 1e3
     lsnl_mask = E_fine[1:end-1] .>= lsnl_min_energy - 1e-9
 
     lsnl = get_lsnl_correction()
@@ -400,15 +401,15 @@ function get_forward_model(physics, assets; debug = false)
 
     mesh_flux = physics.flux.flux_on_mesh(E_nu_mesh)
     ffs_symbols = [
-        :juno_taishan_ffs,
-        :juno_taishan_ffs,
-        :juno_yangjiang_ffs,
-        :juno_yangjiang_ffs,
-        :juno_yangjiang_ffs,
-        :juno_yangjiang_ffs,
-        :juno_yangjiang_ffs,
-        :juno_yangjiang_ffs,
-        :juno_dayabay_ffs,
+        :juno_taishan_fission_fractions,
+        :juno_taishan_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_yangjiang_fission_fractions,
+        :juno_dayabay_fission_fractions,
     ]
     neq_symbols = [
         :juno_taishan_neq_scale,
@@ -435,8 +436,8 @@ function get_forward_model(physics, assets; debug = false)
 
     function reactor_fluxes(params)
         map(1:9) do r
-            main, neq, snf, correction = mesh_flux(params.juno_reactor_thermal_power_scale[r], params.energy_per_fission,
-                params[ffs_symbols[r]], params.spectrum_pulls, params[neq_symbols[r]], params[snf_symbols[r]], r)
+            main, neq, snf, correction = mesh_flux(params.juno_thermal_power_scale[r], params.reactor_energy_per_fission,
+                params[ffs_symbols[r]], params.reactor_spectrum_pulls, params[neq_symbols[r]], params[snf_symbols[r]], r)
             (main .* correction .+ neq, snf)
         end
     end
@@ -481,10 +482,10 @@ function get_forward_model(physics, assets; debug = false)
 
     function forward_model(params)
         T = promote_type(
-                eltype(params.juno_reactor_thermal_power_scale),
-                eltype(params.juno_taishan_ffs),
-                eltype(params.juno_yangjiang_ffs),
-                eltype(params.juno_dayabay_ffs),
+                eltype(params.juno_thermal_power_scale),
+                eltype(params.juno_taishan_fission_fractions),
+                eltype(params.juno_yangjiang_fission_fractions),
+                eltype(params.juno_dayabay_fission_fractions),
                 eltype(params.juno_taishan_neq_scale),
                 eltype(params.juno_yangjiang_neq_scale),
                 eltype(params.juno_dayabay_neq_scale),
@@ -496,11 +497,11 @@ function get_forward_model(physics, assets; debug = false)
                 eltype(params.juno_geo_rate),
                 eltype(params.juno_bipo_rate),
                 eltype(params.juno_other_rate),
-                eltype(params.juno_eres_unc_scale),
-                eltype(params.juno_e_scale),
+                eltype(params.juno_energy_resolution),
+                eltype(params.juno_energy_scale),
                 eltype(params.juno_lsnl_pull),
-                eltype(params.spectrum_pulls),
-                eltype(params.energy_per_fission),
+                eltype(params.reactor_spectrum_pulls),
+                eltype(params.reactor_energy_per_fission),
                 eltype(params.θ₁₃),
                 eltype(params.θ₁₂),
                 eltype(params.θ₂₃),
@@ -539,10 +540,10 @@ function get_forward_model(physics, assets; debug = false)
         interm_spec .*= integral_weights
         spec = vec(sum(reshape(interm_spec, NQ, NFc), dims = 1))
 
-        E_vis_edges = lsnl(E_fine, params.juno_lsnl_pull) .* params.juno_e_scale
+        E_vis_edges = lsnl(E_fine, params.juno_lsnl_pull) .* params.juno_energy_scale
         evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec .* lsnl_mask, E_fine)
         scaled_eres = zeros(T, length(sigma_E))
-        scaled_eres .+= sigma_E .* params.juno_eres_unc_scale
+        scaled_eres .+= sigma_E .* params.juno_energy_resolution
         erec_spectrum = Newtrinos.Helpers.smear_erf(evis_spectrum, scaled_eres, E_fine)
         coarse_counts = Newtrinos.Helpers.rebin(erec_spectrum, final_rebin_idx, length(E_ana) - 1) .* params.juno_efficiency
         if debug

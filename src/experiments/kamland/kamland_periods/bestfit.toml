@@ -19,8 +19,8 @@ ordering = "NO"
 [params]
 kamland_alpha_n = 0.7532339081054552
 kamland_energy_scale = 0.8319046104947119
-kamland_flux_scale = 0.0005274740200872139
-kamland_flux_scale_late = 0.37103273399939096
+kamland_overall_norm = 0.0005274740200872139
+kamland_overall_norm_late = 0.37103273399939096
 kamland_geo_th = 0.18982068719641265
 kamland_geo_u = 1.3333778720758978
 kamland_li9 = 0.03214317680133161

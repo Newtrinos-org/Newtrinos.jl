@@ -9,7 +9,7 @@ import ..Newtrinos.solar_common
 """
 GALLEX (reanalysed, 73.4 +7.1 −7.3 SNU; Kaether et al., Phys. Lett. B 685, 47 (2010)) and
 GNO (62.9 +6.0 −5.9 SNU, stat ⊕ syst; Altmann et al., Phys. Lett. B 616, 174 (2005)) at
-Gran Sasso. The gallium cross-section uncertainty (`ga_xsec_sigma`, from
+Gran Sasso. The gallium cross-section uncertainty (`solar_xsec_ga`, from
 `Newtrinos.solar_xsec`) is shared with SAGE.
 """
 @kwdef struct GallexGNO <: Newtrinos.Experiment

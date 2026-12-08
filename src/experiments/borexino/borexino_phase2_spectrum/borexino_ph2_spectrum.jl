@@ -112,7 +112,7 @@ function configure(physics=default_physics(); c14_prior_width::Real=0.05, pileup
 end
 
 get_params(assets) = merge(NamedTuple(param_name(k) => get(assets.calibration, k, 1.0) for k in keys(BACKGROUNDS)),
-                           (borexino_ph2s_energy_scale = 0.0, borexino_ph2s_energy_offset = 0.0, borexino_ph2s_energy_smear = 0.0))
+                           (borexino_ph2s_energy_scale = 0.0, borexino_ph2s_energy_offset = 0.0, borexino_ph2s_energy_resolution = 0.0))
 
 function get_priors(c14_width, pileup_width)
     widths = (c14 = c14_width, pileup = pileup_width)
@@ -121,7 +121,7 @@ function get_priors(c14_width, pileup_width)
     end
     merge(NamedTuple(bkg), (borexino_ph2s_energy_scale = Truncated(Normal(0, 1), -3, 3),
                             borexino_ph2s_energy_offset = Truncated(Normal(0, 1), -3, 3),
-                            borexino_ph2s_energy_smear = Truncated(Normal(0, 1), -3, 3)))
+                            borexino_ph2s_energy_resolution = Truncated(Normal(0, 1), -3, 3)))
 end
 
 function get_assets(physics)
@@ -169,7 +169,7 @@ function response_templates(params, assets)
     pull(up, down, x) = solar_common.interp_pull(R.nominal, up, down, x) .- R.nominal
     R.nominal .+ pull(R.scale_up, R.scale_down, params.borexino_ph2s_energy_scale) .+
         pull(R.offset_up, R.offset_down, params.borexino_ph2s_energy_offset) .+
-        pull(R.smear_up, R.smear_down, params.borexino_ph2s_energy_smear)
+        pull(R.smear_up, R.smear_down, params.borexino_ph2s_energy_resolution)
 end
 
 """

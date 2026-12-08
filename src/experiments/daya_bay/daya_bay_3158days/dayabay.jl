@@ -316,6 +316,46 @@ function get_proton_number(datadir = @__DIR__)
 end
 
 
+"""
+Names of the experiment parameters: the local names used in [`get_params`](@ref) and [`get_priors`](@ref) with the
+`dayabay_` prefix (per-reactor quantities as `dayabay_R<i>_...`, energy resolution as `dayabay_energy_resolution_*`).
+"""
+const PARAM_NAMES = (
+    amc_unc_scale = :dayabay_amc_unc_scale,
+    acc_scale = :dayabay_acc_scale,
+    lihe_unc_scale = :dayabay_lihe_unc_scale,
+    fast_n_unc_scale = :dayabay_fast_n_unc_scale,
+    alpha_n_rate = :dayabay_alpha_n_rate,
+    eres_a = :dayabay_energy_resolution_a,
+    eres_b = :dayabay_energy_resolution_b,
+    eres_c = :dayabay_energy_resolution_c,
+    lsnl_pull = :dayabay_lsnl_pull,
+    iav_offdiag_scale = :dayabay_iav_offdiag_scale,
+    reactor_thermal_power_scale = :dayabay_thermal_power_scale,
+    snf_scale = :dayabay_snf_scale,
+    eff_eres_AD11 = :dayabay_eff_eres_AD11,
+    eff_eres_AD12 = :dayabay_eff_eres_AD12,
+    eff_eres_AD21 = :dayabay_eff_eres_AD21,
+    eff_eres_AD22 = :dayabay_eff_eres_AD22,
+    eff_eres_AD31 = :dayabay_eff_eres_AD31,
+    eff_eres_AD32 = :dayabay_eff_eres_AD32,
+    eff_eres_AD33 = :dayabay_eff_eres_AD33,
+    eff_eres_AD34 = :dayabay_eff_eres_AD34,
+    neq_scale_R1 = :dayabay_R1_neq_scale,
+    fission_fractions_scale_R1 = :dayabay_R1_fission_fractions,
+    neq_scale_R2 = :dayabay_R2_neq_scale,
+    fission_fractions_scale_R2 = :dayabay_R2_fission_fractions,
+    neq_scale_R3 = :dayabay_R3_neq_scale,
+    fission_fractions_scale_R3 = :dayabay_R3_fission_fractions,
+    neq_scale_R4 = :dayabay_R4_neq_scale,
+    fission_fractions_scale_R4 = :dayabay_R4_fission_fractions,
+    neq_scale_R5 = :dayabay_R5_neq_scale,
+    fission_fractions_scale_R5 = :dayabay_R5_fission_fractions,
+    neq_scale_R6 = :dayabay_R6_neq_scale,
+    fission_fractions_scale_R6 = :dayabay_R6_fission_fractions,
+)
+with_prefix(nt::NamedTuple) = NamedTuple{Tuple(getproperty(PARAM_NAMES, k) for k in keys(nt))}(values(nt))
+
 function get_params(datadir = @__DIR__)
     ## accidentals
     dict = YAML.load_file(joinpath(datadir, "dayabay_data/parameters/background_rate_scale_accidentals.yaml"))
@@ -456,7 +496,7 @@ function get_params(datadir = @__DIR__)
         fission_fractions_scale_R5,
         fission_fractions_scale_R6,
     )
-    return params
+    return with_prefix(params)
 end
 
 
@@ -649,6 +689,7 @@ function get_priors(datadir = @__DIR__)
         fission_fractions_scale_R5,
         fission_fractions_scale_R6,
     )
+    with_prefix(priors)
 end
 
 function get_assets(datadir = @__DIR__)
@@ -744,7 +785,7 @@ function get_assets(datadir = @__DIR__)
     close(file)
 
     reactor_config = Newtrinos.dayabay_flux.configure()
-    energy_per_fission = reactor_config.params.energy_per_fission
+    energy_per_fission = reactor_config.params.reactor_energy_per_fission
     fractions = YAML.load_file(joinpath(datadir, "dayabay_data/parameters/reactor_fission_fractions.yaml"), dicttype=OrderedDict{String,Any})["parameters"]["fission_fractions"]
     fractions = NamedTuple((Symbol(key),value) for (key,value) in fractions)
 
@@ -825,11 +866,11 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
     # the reactor fluxes on the integration mesh depend only on the reactor parameters: computed once per evaluation
     # and shared by all AD-periods; (main × correction + neq, snf / nom_thermal_power) per reactor
     mesh_flux = physics.flux.flux_on_mesh(E_nu_mesh)
-    ffs_symbols = [Symbol("fission_fractions_scale_R$(i)") for i=1:6]
-    neq_symbols = [Symbol("neq_scale_R$(i)") for i=1:6]
+    ffs_symbols = [Symbol("dayabay_R$(i)_fission_fractions") for i=1:6]
+    neq_symbols = [Symbol("dayabay_R$(i)_neq_scale") for i=1:6]
     function reactor_fluxes(params)
-        flux_r(r; kw...) = mesh_flux(params.reactor_thermal_power_scale[r], params.energy_per_fission,
-            params[ffs_symbols[r]], params.spectrum_pulls, params[neq_symbols[r]], params.snf_scale[r], r; kw...)
+        flux_r(r; kw...) = mesh_flux(params.dayabay_thermal_power_scale[r], params.reactor_energy_per_fission,
+            params[ffs_symbols[r]], params.reactor_spectrum_pulls, params[neq_symbols[r]], params.dayabay_snf_scale[r], r; kw...)
         # the free spectrum correction is common to all reactors: computed once
         main1, neq1, snf1, correction = flux_r(1)
         vcat([(main1 .* correction .+ neq1, snf1)],
@@ -885,11 +926,11 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
 
         function background_counts(params)
             # get parameter dependencies and multiply by parameter-indpendent part `_base`
-            _acc = params.acc_scale[idx]
-            _amc = 1.0 + amc.uncertainty * params.amc_unc_scale
-            _lihe = 1.0 + lihe.uncertainty * params.lihe_unc_scale[period_EH_idx]
-            _fast_n = 1.0 + fast_n.uncertainty * params.fast_n_unc_scale[period_EH_idx]
-            _alpha_n = params.alpha_n_rate[idx]
+            _acc = params.dayabay_acc_scale[idx]
+            _amc = 1.0 + amc.uncertainty * params.dayabay_amc_unc_scale
+            _lihe = 1.0 + lihe.uncertainty * params.dayabay_lihe_unc_scale[period_EH_idx]
+            _fast_n = 1.0 + fast_n.uncertainty * params.dayabay_fast_n_unc_scale[period_EH_idx]
+            _alpha_n = params.dayabay_alpha_n_rate[idx]
 
             return @. acc_base * _acc + amc_base * _amc + lihe_base * _lihe + fast_n_base * _fast_n + alpha_n_base * _alpha_n
         end
@@ -921,7 +962,7 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             P_th_seconds[r] = sum(P_th_daily[output.day .+ 1] .* output.eff_livetime)
         end
 
-        eff_eres_key = Symbol("eff_eres_AD$(AD)")
+        eff_eres_key = Symbol("dayabay_eff_eres_AD$(AD)")
         invL2 = inv.(L2)
         # convert the cross section from e-41cm2 to m2 -> multiply by 1e-4
         flux_norm = 1e-45 * n_p .* P_th_seconds .* invL2
@@ -931,41 +972,41 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             # value type promoted over all parameter inputs, so intermediate
             # arrays stay dual even when only a subset of the parameters is dual
             T = promote_type(
-                eltype(params.eres_a),
-                eltype(params.eres_b),
-                eltype(params.eres_c),
-                eltype(params.lsnl_pull),
-                eltype(params.iav_offdiag_scale),
-                eltype(params.reactor_thermal_power_scale),
-                eltype(params.energy_per_fission),
-                eltype(params.fission_fractions_scale_R1),
-                eltype(params.fission_fractions_scale_R2),
-                eltype(params.fission_fractions_scale_R3),
-                eltype(params.fission_fractions_scale_R4),
-                eltype(params.fission_fractions_scale_R5),
-                eltype(params.fission_fractions_scale_R6),
-                eltype(params.neq_scale_R1),
-                eltype(params.neq_scale_R2),
-                eltype(params.neq_scale_R3),
-                eltype(params.neq_scale_R4),
-                eltype(params.neq_scale_R5),
-                eltype(params.neq_scale_R6),
-                eltype(params.snf_scale),
-                eltype(params.spectrum_pulls),
-                eltype(params.acc_scale),
-                eltype(params.alpha_n_rate),
-                eltype(params.fast_n_unc_scale),
-                eltype(params.lihe_unc_scale),
-                eltype(params.amc_unc_scale),
-                eltype(params.eff_eres_AD11),
-                eltype(params.eff_eres_AD12),
-                eltype(params.eff_eres_AD21),
-                eltype(params.eff_eres_AD22),
-                eltype(params.eff_eres_AD31),
-                eltype(params.eff_eres_AD32),
-                eltype(params.eff_eres_AD33),
-                eltype(params.eff_eres_AD34),
-                eltype(params.energy_per_fission),
+                eltype(params.dayabay_energy_resolution_a),
+                eltype(params.dayabay_energy_resolution_b),
+                eltype(params.dayabay_energy_resolution_c),
+                eltype(params.dayabay_lsnl_pull),
+                eltype(params.dayabay_iav_offdiag_scale),
+                eltype(params.dayabay_thermal_power_scale),
+                eltype(params.reactor_energy_per_fission),
+                eltype(params.dayabay_R1_fission_fractions),
+                eltype(params.dayabay_R2_fission_fractions),
+                eltype(params.dayabay_R3_fission_fractions),
+                eltype(params.dayabay_R4_fission_fractions),
+                eltype(params.dayabay_R5_fission_fractions),
+                eltype(params.dayabay_R6_fission_fractions),
+                eltype(params.dayabay_R1_neq_scale),
+                eltype(params.dayabay_R2_neq_scale),
+                eltype(params.dayabay_R3_neq_scale),
+                eltype(params.dayabay_R4_neq_scale),
+                eltype(params.dayabay_R5_neq_scale),
+                eltype(params.dayabay_R6_neq_scale),
+                eltype(params.dayabay_snf_scale),
+                eltype(params.reactor_spectrum_pulls),
+                eltype(params.dayabay_acc_scale),
+                eltype(params.dayabay_alpha_n_rate),
+                eltype(params.dayabay_fast_n_unc_scale),
+                eltype(params.dayabay_lihe_unc_scale),
+                eltype(params.dayabay_amc_unc_scale),
+                eltype(params.dayabay_eff_eres_AD11),
+                eltype(params.dayabay_eff_eres_AD12),
+                eltype(params.dayabay_eff_eres_AD21),
+                eltype(params.dayabay_eff_eres_AD22),
+                eltype(params.dayabay_eff_eres_AD31),
+                eltype(params.dayabay_eff_eres_AD32),
+                eltype(params.dayabay_eff_eres_AD33),
+                eltype(params.dayabay_eff_eres_AD34),
+                eltype(params.reactor_energy_per_fission),
                 eltype(params.θ₁₃),
                 eltype(params.θ₁₂),
                 eltype(params.θ₂₃),
@@ -983,16 +1024,16 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             # integrate over each Edep bin: multiply with cross section × Jacobian × quadrature weights and sum
             interm_spec .*= integral_weights
             spec = vec(sum(reshape(interm_spec, NQ, NFc), dims = 1))
-            smeared_spectrum = iav_func(params.iav_offdiag_scale[ad_idx], spec)
+            smeared_spectrum = iav_func(params.dayabay_iav_offdiag_scale[ad_idx], spec)
 
             eff_eres = params[eff_eres_key]
             # LSNL and the relative energy scale (eff_eres[2]) as one count-conserving distortion of the Escint bins onto
             # the Evis bins (same 50 keV binning); bins below the LSNL curve range are dropped (as in the official model)
-            E_vis_edges = lsnl(fine_binning_Edep, params.lsnl_pull) .* eff_eres[2]
+            E_vis_edges = lsnl(fine_binning_Edep, params.dayabay_lsnl_pull) .* eff_eres[2]
             evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, smeared_spectrum .* lsnl_mask, fine_binning_Edep)
 
             # energy resolution from the Evis bin centres onto the Erec bins (same binning), then rebin to the final bins
-            sigma_E = eres(fine_binning_Edep_c, params.eres_a, params.eres_b, params.eres_c)
+            sigma_E = eres(fine_binning_Edep_c, params.dayabay_energy_resolution_a, params.dayabay_energy_resolution_b, params.dayabay_energy_resolution_c)
             erec_spectrum = Newtrinos.Helpers.smear_bin_centres(evis_spectrum, sigma_E, fine_binning_Edep)
             coarse_counts = Newtrinos.Helpers.rebin(erec_spectrum, final_rebin_idx, length(coarse_binning) - 1)            
             return eff_eres[1] .* coarse_counts .* assets.efficiency
@@ -1130,11 +1171,11 @@ end
 
             #plot background
             period_EH_idx = findfirst(x-> x == "$(period)AD_$(EH)", assets.period_EH_list)
-            _acc = params.acc_scale[c]
-            _amc = 1.0 + amc.uncertainty * params.amc_unc_scale
-            _lihe = 1.0 + lihe.uncertainty * params.lihe_unc_scale[period_EH_idx]
-            _fast_n = 1.0 + fast_n.uncertainty * params.fast_n_unc_scale[period_EH_idx]
-            _alpha_n = params.alpha_n_rate[c]
+            _acc = params.dayabay_acc_scale[c]
+            _amc = 1.0 + amc.uncertainty * params.dayabay_amc_unc_scale
+            _lihe = 1.0 + lihe.uncertainty * params.dayabay_lihe_unc_scale[period_EH_idx]
+            _fast_n = 1.0 + fast_n.uncertainty * params.dayabay_fast_n_unc_scale[period_EH_idx]
+            _alpha_n = params.dayabay_alpha_n_rate[c]
             
             scales = (acc=_acc, amc=_amc, lihe=_lihe, fast_n=_fast_n, alpha_n=_alpha_n)
             bg_model = _bg[p_AD]

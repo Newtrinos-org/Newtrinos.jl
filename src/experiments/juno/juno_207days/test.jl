@@ -28,8 +28,8 @@ spec_pulls_cov = FileIO.load("spectrum_pulls.jld2")["cov"]
 spec_pulls_mle = FileIO.load("spectrum_pulls.jld2")["mle"]
 temp = UpperTriangular(spec_pulls_cov)
 temp += transpose(temp) - Diagonal(diag(temp))
-@reset priors.spectrum_pulls = MvNormal(spec_pulls_mle, temp)
-@reset p.spectrum_pulls = spec_pulls_mle
+@reset priors.reactor_spectrum_pulls = MvNormal(spec_pulls_mle, temp)
+@reset p.reactor_spectrum_pulls = spec_pulls_mle
 
 @reset priors.θ₂₃ = p.θ₂₃
 @reset priors.δCP = p.δCP 
@@ -102,8 +102,8 @@ for (c, ordering) in enumerate(order)
     spec_pulls_mle = FileIO.load("spectrum_pulls_cov_25.jld2")["mle"]
     local temp = UpperTriangular(spec_pulls_cov)
     temp += transpose(temp) - Diagonal(diag(temp))
-    @reset priors.spectrum_pulls = MvNormal(spec_pulls_mle, temp)
-    @reset p.spectrum_pulls = spec_pulls_mle
+    @reset priors.reactor_spectrum_pulls = MvNormal(spec_pulls_mle, temp)
+    @reset p.reactor_spectrum_pulls = spec_pulls_mle
 
     @reset priors.θ₂₃ = p.θ₂₃
     @reset priors.δCP = p.δCP 

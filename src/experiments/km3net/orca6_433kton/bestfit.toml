@@ -18,8 +18,8 @@ ordering = "NO"
 
 [params]
 orca_energy_scale = 1.0047664710993953
-orca_norm_all = 1.0677384280098297
-orca_norm_he = 1.6548551826289155
-orca_norm_hpt = 0.9166538024595711
-orca_norm_muons = 0.4989600924605623
-orca_norm_showers = 0.9006217939921702
+orca_overall_norm = 1.0677384280098297
+orca_he_norm = 1.6548551826289155
+orca_hpt_norm = 0.9166538024595711
+orca_atm_muon_norm = 0.4989600924605623
+orca_showers_norm = 0.9006217939921702

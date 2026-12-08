@@ -8,7 +8,7 @@ import ..Newtrinos.solar_common
 
 """
 SAGE, 1990–2007: 65.4 +3.1 −3.0 (stat) +2.6 −2.8 (syst) SNU (Abdurashitov et al.,
-Phys. Rev. C 80, 015807 (2009)). The gallium cross-section uncertainty (`ga_xsec_sigma`, from
+Phys. Rev. C 80, 015807 (2009)). The gallium cross-section uncertainty (`solar_xsec_ga`, from
 `Newtrinos.solar_xsec`) is shared with GALLEX/GNO.
 """
 @kwdef struct SAGE <: Newtrinos.Experiment

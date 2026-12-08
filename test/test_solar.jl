@@ -236,8 +236,8 @@ end
     @test xs.capture(:ga71, 0.2, p) == 0
     @test xs.capture(:cl37, 10.0, p) ≈ 3.0e-42
     # ±3σ tables (Bahcall 1997), interpolated between 0.8 and 0.9 MeV
-    @test xs.capture(:ga71, 0.8613, merge(p, (ga_xsec_sigma = 3.0,))) ≈ (82.61 + 0.613 * (103.1 - 82.61)) * 1e-46 rtol=1e-6
-    @test xs.capture(:ga71, 0.8613, merge(p, (ga_xsec_sigma = -3.0,))) ≈ (62.45 + 0.613 * (75.05 - 62.45)) * 1e-46 rtol=1e-6
+    @test xs.capture(:ga71, 0.8613, merge(p, (solar_xsec_ga = 3.0,))) ≈ (82.61 + 0.613 * (103.1 - 82.61)) * 1e-46 rtol=1e-6
+    @test xs.capture(:ga71, 0.8613, merge(p, (solar_xsec_ga = -3.0,))) ≈ (62.45 + 0.613 * (75.05 - 62.45)) * 1e-46 rtol=1e-6
     @test_throws ArgumentError xs.capture(:h2o, 10.0, p)
     # spectrum-averaged chlorine cross sections (Bahcall, Neutrino Astrophysics, Table 8.2) [1e-46 cm²], with Bahcall's ⁸B spectrum
     sf = Newtrinos.solar_flux.configure(Newtrinos.solar_flux.SolarFluxConfig(b8_spectrum=:bahcall))
@@ -293,7 +293,7 @@ end
     @test sum(Newtrinos.gallex_gno.get_expected(p0, ga0.physics, ga0.assets)) ≈ 126 rtol=0.03
     # joint likelihood is differentiable in the solar parameters and nuisances
     llh = Newtrinos.generate_likelihood((; cl, ga, sg))
-    f(x) = logdensityof(llh, merge(p, (θ₁₂ = x[1], Δm²₂₁ = x[2], ga_xsec_sigma = x[3])))
+    f(x) = logdensityof(llh, merge(p, (θ₁₂ = x[1], Δm²₂₁ = x[2], solar_xsec_ga = x[3])))
     x0 = [p.θ₁₂, p.Δm²₂₁, 0.3]
     g = ForwardDiff.gradient(f, x0)
     δ = [1e-6, 1e-11, 1e-6]
@@ -367,11 +367,11 @@ end
     @test A[2] ≈ -0.0172 rtol=0.2
     # energy-scale pull shifts the spectrum: more events at high energy for a positive pull
     e = Newtrinos.sk4_solar.get_expected(p, sk.physics, sk.assets)
-    eS = Newtrinos.sk4_solar.get_expected(merge(p, (sk4_solar_escale = 1.0,)), sk.physics, sk.assets)
+    eS = Newtrinos.sk4_solar.get_expected(merge(p, (sk4_solar_energy_scale = 1.0,)), sk.physics, sk.assets)
     @test eS[end] > e[end]
     @test sum(eS) ≈ sum(e) rtol=0.02
     llh = Newtrinos.generate_likelihood((; sk))
-    f(y) = logdensityof(llh, merge(p, (θ₁₂ = y[1], Δm²₂₁ = y[2], sk4_solar_escale = y[3], solar_b8_shape = y[4])))
+    f(y) = logdensityof(llh, merge(p, (θ₁₂ = y[1], Δm²₂₁ = y[2], sk4_solar_energy_scale = y[3], solar_b8_shape = y[4])))
     y0 = [p.θ₁₂, p.Δm²₂₁, 0.2, -0.3]
     g = ForwardDiff.gradient(f, y0)
     δ = [1e-6, 1e-11, 1e-6, 1e-6]
@@ -385,8 +385,8 @@ end
         i = findfirst(==(E_lo), ax.samples.E_lo)
         n = m.PHASE.name
         e0 = m.get_expected(px, skx.physics, ax)
-        @test m.get_expected(merge(px, NamedTuple{(Symbol(n, "_escale"),)}((1.0,))), skx.physics, ax)[i] / e0[i] ≈ 1 + es_plus rtol=1e-9
-        @test m.get_expected(merge(px, NamedTuple{(Symbol(n, "_ereso"),)}((-1.0,))), skx.physics, ax)[i] / e0[i] ≈ 1 + er_minus rtol=1e-9
+        @test m.get_expected(merge(px, NamedTuple{(Symbol(n, "_energy_scale"),)}((1.0,))), skx.physics, ax)[i] / e0[i] ≈ 1 + es_plus rtol=1e-9
+        @test m.get_expected(merge(px, NamedTuple{(Symbol(n, "_energy_resolution"),)}((-1.0,))), skx.physics, ax)[i] / e0[i] ≈ 1 + er_minus rtol=1e-9
     end
     # day and night samples merged per energy bin (for use with the amplitude-fit day/night term)
     skc = Newtrinos.sk4_solar.configure(physics; daynight = :combined)

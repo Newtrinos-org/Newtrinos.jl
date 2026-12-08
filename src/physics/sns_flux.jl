@@ -16,7 +16,8 @@ tables from CSV files, and **analytic** (`use_data=false`), which computes fluxe
 pion-at-rest decay kinematics.
 
 # Fields
-- `params::NamedTuple`: flux normalization parameters (`flux_norm` or `sns_nu_per_POT` (sns neutrinos per Proton On Target)).
+- `params::NamedTuple`: `sns_flux_norm`, the relative normalisation of the neutrino yield of the SNS (shared by all
+  detectors at the SNS).
 - `priors::NamedTuple`: prior distributions for each parameter.
 - `assets::NamedTuple`: precomputed energy grids, time bins, and raw flux arrays.
 - `flux::Function`: closure `flux(params) -> NamedTuple` returning the scaled flux
@@ -84,8 +85,8 @@ end
 
 Return default flux normalization parameters.
 
-- Data mode (`use_data=true`): returns `(flux_norm=1.0, flux_onset=0.0)`.
-- Analytic mode (`use_data=false`): returns `(sns_nu_per_POT=0.09,)`.
+`(sns_flux_norm = 1.0,)`, the relative normalisation of the neutrino yield, in both modes (in analytic mode
+the nominal yield is `SNS_NU_PER_POT` neutrinos per proton on target).
 
 # Arguments
 - `use_data::Bool`: flux mode (data/analytic) selector.
@@ -93,27 +94,17 @@ Return default flux normalization parameters.
 # Returns
 A `NamedTuple` with a single normalization parameter.
 """
-function get_params(use_data)
-    if use_data
-        (
-            flux_norm = 1.0,
-            flux_onset = 0.0,
-        )
-    else
-        (
-            sns_nu_per_POT = 0.09,
-        )
-    end
-end
+get_params(use_data) = (sns_flux_norm = 1.0,)
+
+"Nominal neutrino yield of the analytic flux, per proton on target"
+const SNS_NU_PER_POT = 0.09
 
 """
     get_priors(use_data::Bool) -> NamedTuple
 
 Return prior distributions for the flux normalization parameter.
 
-- Data mode: `Truncated(Normal(1.0, 0.1), 0.7, 1.3)` for `flux_norm` and
-  `Uniform(-500.0, 500.0)` for `flux_onset`.
-- Analytic mode: `Truncated(Normal(0.09, 0.009), 0.05, 0.15)` for `sns_nu_per_POT`.
+`Truncated(Normal(1.0, 0.1), 0.5, 1.5)` for `sns_flux_norm` (10% yield uncertainty), in both modes.
 
 # Arguments
 - `use_data::Bool`: flux mode (data/analytic) selector.
@@ -121,18 +112,7 @@ Return prior distributions for the flux normalization parameter.
 # Returns
 A `NamedTuple` of `Symbol => Distribution` priors.
 """
-function get_priors(use_data)
-    if use_data
-        (
-            flux_norm = truncated(Normal(1.0, 0.1), 0.7, 1.3),
-            flux_onset = Uniform(-500.0, 500.0),
-        )
-    else
-        (
-            sns_nu_per_POT = truncated(Normal(0.09, 0.009), 0.05, 0.15),
-        )
-    end
-end
+get_priors(use_data) = (sns_flux_norm = truncated(Normal(1.0, 0.1), 0.5, 1.5),)
 
 """
     get_assets(; use_data, exposure, distance, beam_power, proton_energy, flux_folder, ecut, E_bin_width, tcut, tbins) -> NamedTuple
@@ -390,8 +370,8 @@ end
 Shift a 2D `(energy, time)` histogram along the time axis by `dt_shift`, redistributing
 counts by the fractional overlap between shifted and original time bins.
 
-Used to apply the `flux_onset` nuisance parameter (an overall shift of the beam-spill
-timing) without re-binning: each output bin's density is the sum of the input bins'
+Used to apply a detector's beam-timing offset (an overall shift of the beam-spill
+timing, e.g. `coherent_csi_timing_offset`) without re-binning: each output bin's density is the sum of the input bins'
 densities weighted by their overlap with the (shifted) output bin edges.
 
 # Arguments
@@ -433,9 +413,9 @@ end
 
 Construct the flux evaluation closure from precomputed assets.
 
-The returned closure `flux(params) -> NamedTuple` applies the normalization parameter
-to the raw flux arrays and returns per-flavour fluxes and the total flux. In data mode,
-it additionally shifts each flavour's time histogram by `params.flux_onset` via
+The returned closure `flux(params; time_shift = 0) -> NamedTuple` applies `params.sns_flux_norm` to the raw
+flux arrays and returns per-flavour fluxes and the total flux. In data mode, it additionally shifts each
+flavour's time histogram by `time_shift` (ns; the detector's beam-timing offset) via
 [`shift_time_histogram`](@ref) before summing.
 
 In data mode, the returned `NamedTuple` has fields: `E`, `T`, `total_flux`, `flux_e`,
@@ -448,7 +428,7 @@ In analytic mode: `E`, `total_flux`, `flux_e`, `flux_mu`, `flux_mu_bar`.
 - `assets::NamedTuple`: precomputed energy grids and flux arrays from [`get_assets`](@ref).
 
 # Returns
-A closure `flux(params) -> NamedTuple`.
+A closure `flux(params; time_shift = 0) -> NamedTuple`.
 """
 function get_flux(use_data, assets)
     if use_data
@@ -461,10 +441,8 @@ function get_flux(use_data, assets)
         flux_e_bar = assets.flux_e_bar
 
         # Return the closure directly
-        return function (params)
-            # Extract normalization parameters
-            norm = params.flux_norm
-            time_shift = params.flux_onset
+        return function (params; time_shift = 0.0)
+            norm = params.sns_flux_norm
 
             shifted_flux_mu = shift_time_histogram(flux_mu, T, time_shift)
             shifted_flux_e = shift_time_histogram(flux_e, T, time_shift)
@@ -493,8 +471,7 @@ function get_flux(use_data, assets)
 
         # Return the closure directly
         return function (params)
-            # Use params for nu_per_POT
-            nu_per_POT_val = params.sns_nu_per_POT
+            nu_per_POT_val = SNS_NU_PER_POT * params.sns_flux_norm
 
             # Scale fluxes by nu_per_POT
             flux_mu_scaled = flux_mu .* nu_per_POT_val

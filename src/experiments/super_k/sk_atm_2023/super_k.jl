@@ -565,15 +565,12 @@ function apply_all_energy_scales(counts, assets, params)
     return result
 end
 
-function flux_norm_sigma_low(logE)
-    # 25% at logE=-1 (0.1 GeV), linear in logE to 7% at logE=0 (1 GeV), zero above
-    logE < zero(logE) ? max(0.07, 0.25 - 0.18 * (logE + 1)) : zero(logE)
-end
-
-function flux_norm_sigma_high(logE)
-	# Zero below 1 GeV; 7% flat from 1-10 GeV; linear to 12% at 100 GeV; linear to 20% at 1 TeV
-	logE < zero(logE) ? zero(logE) : logE ≤ 1 ? oftype(logE, 0.07) : logE ≤ 2 ? 0.07 + 0.05 * (logE - 1) : 0.12 + 0.08 * (logE - 2)
-end
+# Energy-banded normalisations (in true neutrino energy; bathtub-shaped widths of the atmospheric flux
+# uncertainty, which they absorb together with other energy-dependent rate systematics):
+# low (< 1 GeV): 25% at 0.1 GeV, linear in log E to 7% at 1 GeV
+band_norm_sigma_low(logE) = logE < zero(logE) ? max(0.07, 0.25 - 0.18 * (logE + 1)) : zero(logE)
+# high (> 1 GeV): 7% from 1 to 10 GeV, linear in log E to 12% at 100 GeV and 20% at 1 TeV
+band_norm_sigma_high(logE) = logE < zero(logE) ? zero(logE) : logE <= 1 ? oftype(logE, 0.07) : logE <= 2 ? 0.07 + 0.05 * (logE - 1) : 0.12 + 0.08 * (logE - 2)
 
 
 function calc_weights(params, assets, physics)
@@ -600,10 +597,9 @@ function calc_weights(params, assets, physics)
 
     s = (size(p)[1], size(p)[2])
 
-    # Energy-dependent flux normalization (bathtub shape, split at 1 GeV)
-    fnl = haskey(params, :sk_flux_norm_low) ? params.sk_flux_norm_low : zero(eltype(E))
-    fnh = haskey(params, :sk_flux_norm_high) ? params.sk_flux_norm_high : zero(eltype(E))
-    flux_norm = 1 .+ fnl .* flux_norm_sigma_low.(logE) .+ fnh .* flux_norm_sigma_high.(logE)
+    # Energy-banded normalisations (pulls in units of the band widths; absent when only physics parameters are given)
+    pull(k) = haskey(params, k) ? params[k] : zero(eltype(E))
+    band_norm = 1 .+ pull(:sk_low_norm) .* band_norm_sigma_low.(logE) .+ pull(:sk_high_norm) .* band_norm_sigma_high.(logE)
 
     # σ/E: NEUT 5.4.0 on water times the cross-section model's weights
     xs = map((σ0, w) -> σ0 .* w(params), assets.xsec.σ0, assets.xsec.w)
@@ -622,17 +618,17 @@ function calc_weights(params, assets, physics)
     flux_numubar= reshape(flux.numubar,s) .* E .* E
 
     nue_flux   = (flux_nue .* p[:, :, 1, 1] .+
-                  flux_numu .* p[:, :, 2, 1]) .* xsec_nue .* flux_norm
+                  flux_numu .* p[:, :, 2, 1]) .* xsec_nue .* band_norm
     numu_flux  = (flux_nue .* p[:, :, 1, 2] .+
-                  flux_numu .* p[:, :, 2, 2]) .* xsec_numu .* flux_norm
+                  flux_numu .* p[:, :, 2, 2]) .* xsec_numu .* band_norm
     nutau_flux = (flux_nue .* p[:, :, 1, 3] .+
-                  flux_numu .* p[:, :, 2, 3]) .* xsec_nutau .* flux_norm
+                  flux_numu .* p[:, :, 2, 3]) .* xsec_nutau .* band_norm
     nuebar_flux  = (flux_nuebar .* p_anti[:, :, 1, 1] .+
-                    flux_numubar .* p_anti[:, :, 2, 1]) .* xsec_nuebar .* flux_norm
+                    flux_numubar .* p_anti[:, :, 2, 1]) .* xsec_nuebar .* band_norm
     numubar_flux = (flux_nuebar .* p_anti[:, :, 1, 2] .+
-                    flux_numubar .* p_anti[:, :, 2, 2]) .* xsec_numubar .* flux_norm
+                    flux_numubar .* p_anti[:, :, 2, 2]) .* xsec_numubar .* band_norm
     nutaubar_flux = (flux_nuebar .* p_anti[:, :, 1, 3] .+
-                     flux_numubar .* p_anti[:, :, 2, 3]) .* xsec_nutaubar .* flux_norm
+                     flux_numubar .* p_anti[:, :, 2, 3]) .* xsec_nutaubar .* band_norm
 
     nue     = contract_R(assets.R.nue,     nue_flux)
     numu    = contract_R(assets.R.numu,    numu_flux)
@@ -652,7 +648,7 @@ function calc_weights(params, assets, physics)
     nc_nu_flux = flux_nu_total .* xsec_nc
     nc_nubar_flux = flux_nubar_total .* xsec_nc_anti
     nc_combined = nc_nu_flux .+ nc_nubar_flux
-    nunc    = contract_R(assets.R.nunc,    nc_combined .* flux_norm)
+    nunc    = contract_R(assets.R.nunc,    nc_combined .* band_norm)
 
     return (; nue, numu, nutau, nuebar, numubar, nunc)
 end
@@ -882,7 +878,7 @@ function get_params()
         sk_iv_v_energy_scale = 1.0,
         sk_i_iii_updown_energy_scale = 1.0,
         sk_iv_v_updown_energy_scale = 1.0,
-        sk_total_norm = 1.0,
+        sk_overall_norm = 1.0,
         sk_fc_norm = 1.0,
         sk_pc_norm = 1.0,
         sk_upmu_norm = 1.0,
@@ -917,9 +913,9 @@ function get_params()
         # Split ring counting: sub-GeV and multi-GeV
         # sk_subgev_ring_counting = 1.0,   # disabled: no sub-GeV multi-ring sample (see masks in get_assets)
         sk_multigev_ring_counting = 1.0,
-        # Energy-dependent flux normalization (bathtub shape, split at 1 GeV)
-        sk_flux_norm_low = 0.0,
-        sk_flux_norm_high = 0.0,
+        # Energy-banded normalisations (< 1 GeV, > 1 GeV)
+        sk_low_norm = 0.0,
+        sk_high_norm = 0.0,
         sk_solar_activity = 0.0,
         )
 end
@@ -937,7 +933,7 @@ function get_priors()
         # SK IV: 0.5%, SK V: 0.7% → exposure-weighted ~0.6%
         sk_i_iii_updown_energy_scale = Truncated(Normal(1.0, 0.01), 0.5, 1.5),
         sk_iv_v_updown_energy_scale = Truncated(Normal(1.0, 0.006), 0.5, 1.5),
-        sk_total_norm = Normal(1.0, 0.2),
+        sk_overall_norm = Normal(1.0, 0.2),
         sk_fc_norm = Normal(1.0, 0.015),
         sk_pc_norm = Normal(1.0, 0.03),
         sk_upmu_norm = Normal(1.0, 0.01),
@@ -975,11 +971,10 @@ function get_priors()
         # Split ring counting
         # sk_subgev_ring_counting = Normal(1, 0.03),   # disabled: no sub-GeV multi-ring sample
         sk_multigev_ring_counting = Normal(1, 0.05),
-        # Energy-dependent flux normalization (bathtub shape)
-        # Low-E: 25% at 0.1 GeV, linear in logE to 7% at 1 GeV
-        # High-E: 7% flat from 1-10 GeV, linear in logE to 20% at 1 TeV
-        sk_flux_norm_low = Truncated(Normal(0, 1), -3, 3),
-        sk_flux_norm_high = Truncated(Normal(0, 1), -3, 3),
+        # Energy-banded normalisations (pulls; widths in band_norm_sigma_*): mostly the atmospheric flux
+        # uncertainty, 25% at 0.1 GeV to 7% at 1 GeV, 7% from 1 to 10 GeV, rising to 20% at 1 TeV
+        sk_low_norm = Truncated(Normal(0, 1), -3, 3),
+        sk_high_norm = Truncated(Normal(0, 1), -3, 3),
         # Solar activity: 0 = solar min, 1 = solar max
         sk_solar_activity = Uniform(0, 1),
         )
@@ -1119,7 +1114,7 @@ function get_expected(params, physics, assets)
     expected = reweight(params, physics, assets)
 
     # Overall MC normalization
-    expected = map(e -> e .* params.sk_total_norm, expected)
+    expected = map(e -> e .* params.sk_overall_norm, expected)
 
     total = reduce(+, values(expected))
 

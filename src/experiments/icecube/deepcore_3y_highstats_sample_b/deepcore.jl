@@ -132,7 +132,7 @@ end
 function get_params()
     params = (
         deepcore_lifetime = 2.5,
-        deepcore_atm_muon_scale = 1.,
+        deepcore_atm_muon_norm = 1.,
         deepcore_ice_absorption = 1.,
         deepcore_ice_scattering = 1.,
         deepcore_opt_eff_overall = 1.,
@@ -144,7 +144,7 @@ end
 function get_priors()
     priors = (
         deepcore_lifetime = Uniform(2, 4),
-        deepcore_atm_muon_scale = Uniform(0, 2),
+        deepcore_atm_muon_norm = Uniform(0, 2),
         deepcore_ice_absorption = Truncated(Normal(1, 0.1), 0.85, 1.15),
         deepcore_ice_scattering = Truncated(Normal(1, 0.1), 0.85, 1.15),
         deepcore_opt_eff_overall = Truncated(Normal(1, 0.1), 0.8, 1.2),
@@ -239,7 +239,7 @@ function get_expected(params, physics, assets)
     expected_nu = apply_hyperplanes(hists, params, physics, assets.hyperplanes)
 
     # set minimum number of events per bin to 1 for Poisson not to crash
-    expected = max.(1., (expected_nu .+ params.deepcore_atm_muon_scale .* assets.muons.count))
+    expected = max.(1., (expected_nu .+ params.deepcore_atm_muon_norm .* assets.muons.count))
 end
 
 

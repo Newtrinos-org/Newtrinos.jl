@@ -138,6 +138,7 @@ function get_params(ss_bkg_nom, brn_nom, nin_nom)
         coherent_csi_brn_norm = brn_nom,  # Normalization factor for BRN
         coherent_csi_nin_norm = nin_nom,  # Normalization factor for NIN
         coherent_csi_ss_bkg_norm = ss_bkg_nom,  # Normalization factor for SS background
+        coherent_csi_timing_offset = 0.0,  # beam-timing offset (ns) of the CsI data relative to the SNS flux tables
         )
 end
 
@@ -150,6 +151,7 @@ function get_priors(ss_bkg_nom, brn_nom, nin_nom)
         coherent_csi_brn_norm = truncated(Normal(brn_nom, 0.25 * brn_nom), 0.0, brn_nom + 3 * 0.25 * brn_nom),  # Normalization factor for BRN
         coherent_csi_nin_norm = truncated(Normal(nin_nom, 0.36 * nin_nom), 0.0, nin_nom + 3 * 0.36 * nin_nom),  # Normalization factor for NIN
         coherent_csi_ss_bkg_norm = truncated(Normal(ss_bkg_nom, 0.021 * ss_bkg_nom), 0.0, ss_bkg_nom + 3 * 0.021 * ss_bkg_nom),  # Normalization factor for SS background
+        coherent_csi_timing_offset = Uniform(-500.0, 500.0),
         )
 end
 
@@ -465,7 +467,7 @@ function get_expected(params, physics, assets)
     detector_response = construct_detector_response(params, assets)
 
     # --- Step 2: Get flux and differential cross-sections
-    flux = physics.sns_flux.flux(params)                  # (n_Enu, n_time)
+    flux = physics.sns_flux.flux(params; time_shift = params.coherent_csi_timing_offset)   # (n_Enu, n_time)
     diff_xsec_dict = physics.cevns_xsec.diff_xsec(params) # Dict of (n_Er, n_Enu)
 
     # --- Step 3: Convert recoil energies from keV → MeV
@@ -530,12 +532,7 @@ function get_backgrounds(params, assets)
     scale_template(template, norm) = sum(template) > 0 ?
         norm .* (template ./ sum(template)) :
         fill(zero(norm), length(template))
-    flux_onset = if haskey(params, :flux_onset)
-        params.flux_onset
-    else
-        @warn "Missing flux_onset in parameter set; using flux_onset = 0.0 for CsI beam-related backgrounds. Pass merged experiment+physics params to apply the shared timing shift."
-        0.0
-    end
+    flux_onset = params.coherent_csi_timing_offset
     detector_response = construct_detector_response(params, assets)
 
     brn_time_shifted = shift_time_template_1d(assets.brn_time_source, assets.brn_time_source_edges, flux_onset)
