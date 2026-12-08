@@ -23,7 +23,6 @@ sk_fc_pc_separation = 1.0019186813665844
 sk_fiducial_norm = 0.9875637243714422
 sk_high_norm = -0.15689005513446677
 sk_low_norm = -1.2817118999706665
-sk_mid_norm = -0.15689005513446677
 sk_i_iii_decay_e_tag_eff = 0.9850981798560552
 sk_i_iii_energy_scale = 1.0156030029272287
 sk_i_iii_multigev_pid = 1.0030076485179644

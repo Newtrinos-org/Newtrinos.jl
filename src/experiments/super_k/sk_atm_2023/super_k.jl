@@ -569,10 +569,8 @@ end
 # uncertainty, which they absorb together with other energy-dependent rate systematics):
 # low (< 1 GeV): 25% at 0.1 GeV, linear in log E to 7% at 1 GeV
 band_norm_sigma_low(logE) = logE < zero(logE) ? max(0.07, 0.25 - 0.18 * (logE + 1)) : zero(logE)
-# mid (1–10 GeV): 7%
-band_norm_sigma_mid(logE) = zero(logE) <= logE <= one(logE) ? oftype(logE, 0.07) : zero(logE)
-# high (> 10 GeV): linear in log E from 7% at 10 GeV to 12% at 100 GeV and 20% at 1 TeV
-band_norm_sigma_high(logE) = logE <= one(logE) ? zero(logE) : logE <= 2 ? 0.07 + 0.05 * (logE - 1) : 0.12 + 0.08 * (logE - 2)
+# high (> 1 GeV): 7% from 1 to 10 GeV, linear in log E to 12% at 100 GeV and 20% at 1 TeV
+band_norm_sigma_high(logE) = logE < zero(logE) ? zero(logE) : logE <= 1 ? oftype(logE, 0.07) : logE <= 2 ? 0.07 + 0.05 * (logE - 1) : 0.12 + 0.08 * (logE - 2)
 
 
 function calc_weights(params, assets, physics)
@@ -601,8 +599,7 @@ function calc_weights(params, assets, physics)
 
     # Energy-banded normalisations (pulls in units of the band widths; absent when only physics parameters are given)
     pull(k) = haskey(params, k) ? params[k] : zero(eltype(E))
-    band_norm = 1 .+ pull(:sk_low_norm) .* band_norm_sigma_low.(logE) .+ pull(:sk_mid_norm) .* band_norm_sigma_mid.(logE) .+
-                pull(:sk_high_norm) .* band_norm_sigma_high.(logE)
+    band_norm = 1 .+ pull(:sk_low_norm) .* band_norm_sigma_low.(logE) .+ pull(:sk_high_norm) .* band_norm_sigma_high.(logE)
 
     # σ/E: NEUT 5.4.0 on water times the cross-section model's weights
     xs = map((σ0, w) -> σ0 .* w(params), assets.xsec.σ0, assets.xsec.w)
@@ -916,9 +913,8 @@ function get_params()
         # Split ring counting: sub-GeV and multi-GeV
         # sk_subgev_ring_counting = 1.0,   # disabled: no sub-GeV multi-ring sample (see masks in get_assets)
         sk_multigev_ring_counting = 1.0,
-        # Energy-banded normalisations (< 1, 1–10, > 10 GeV)
+        # Energy-banded normalisations (< 1 GeV, > 1 GeV)
         sk_low_norm = 0.0,
-        sk_mid_norm = 0.0,
         sk_high_norm = 0.0,
         sk_solar_activity = 0.0,
         )
@@ -978,7 +974,6 @@ function get_priors()
         # Energy-banded normalisations (pulls; widths in band_norm_sigma_*): mostly the atmospheric flux
         # uncertainty, 25% at 0.1 GeV to 7% at 1 GeV, 7% from 1 to 10 GeV, rising to 20% at 1 TeV
         sk_low_norm = Truncated(Normal(0, 1), -3, 3),
-        sk_mid_norm = Truncated(Normal(0, 1), -3, 3),
         sk_high_norm = Truncated(Normal(0, 1), -3, 3),
         # Solar activity: 0 = solar min, 1 = solar max
         sk_solar_activity = Uniform(0, 1),
