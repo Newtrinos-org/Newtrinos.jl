@@ -413,8 +413,62 @@ NamedTuple returns a joint product distribution over all experiments.
 A callable `params -> joint_distribution`.
 """
 function get_fwd_model(experiments::NamedTuple)
-    fwd_models = NamedTuple{keys(experiments)}(e.forward_model for e in experiments)
+    fwd_models = NamedTuple{keys(experiments)}(sparse_dual_forward_model(e) for e in experiments)
     distprod ∘ ffanout(fwd_models)
+end
+
+# ── Sparse ForwardDiff ──────────────────────────────────────────────────────
+# ForwardDiff evaluates the joint likelihood once per chunk of (by default 12) parameters, with dual numbers on
+# everything. An experiment depends only on its own parameters and those of its physics modules, so in most chunks
+# its partials are all zero: it is then evaluated on the plain values instead, and that result is reused across the
+# chunks of one gradient (same values). Exact: an experiment's partials in a chunk without its parameters are zero.
+
+_has_dual(x::ForwardDiff.Dual) = true
+_has_dual(x::Number) = false
+_has_dual(x::AbstractArray{<:Number}) = eltype(x) <: ForwardDiff.Dual || (!isconcretetype(eltype(x)) && any(_has_dual, x))
+_has_dual(x::AbstractArray) = any(_has_dual, x)
+_has_dual(x::NamedTuple) = any(_has_dual, values(x))
+_has_dual(x) = false
+
+_has_partials(x::ForwardDiff.Dual) = !iszero(ForwardDiff.partials(x))
+_has_partials(x::Number) = false
+_has_partials(x::AbstractArray) = any(_has_partials, x)
+_has_partials(x::NamedTuple) = any(_has_partials, values(x))
+_has_partials(x) = false
+
+# one level of dual numbers stripped (nested duals, e.g. Hessians, keep their inner level)
+_strip_dual(x::ForwardDiff.Dual) = ForwardDiff.value(x)
+_strip_dual(x::Number) = x
+_strip_dual(x::AbstractArray) = _has_dual(x) ? map(_strip_dual, x) : x
+_strip_dual(x::NamedTuple) = map(_strip_dual, x)
+_strip_dual(x) = x
+
+"""
+    sparse_dual_forward_model(experiment) -> Function
+
+The experiment's forward model, evaluated without dual numbers when called inside a ForwardDiff evaluation whose
+partials are all zero in the experiment's parameters (its own and those of its physics modules, `get_params`); that
+result is cached and reused while the parameter values stay the same (the chunks of one gradient). Calls without
+dual numbers (plain evaluation, reverse-mode AD) go to the forward model unchanged.
+"""
+function sparse_dual_forward_model(x)
+    fm = x.forward_model
+    deps = Tuple(keys(get_params(x)))
+    lock = ReentrantLock()
+    cache = Ref{Any}(nothing)  # (values of the experiment's parameters, plain result)
+    function forward_model(params)
+        _has_dual(params) || return fm(params)
+        own = NamedTuple{deps}(params)
+        _has_partials(own) && return fm(params)
+        v = _strip_dual(own)
+        @lock lock begin
+            c = cache[]
+            !isnothing(c) && isequal(c[1], v) && return c[2]
+        end
+        d = fm(_strip_dual(params))
+        @lock lock cache[] = (v, d)
+        d
+    end
 end
 
 """
