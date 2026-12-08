@@ -29,7 +29,7 @@ function default_physics()
     osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction=Newtrinos.osc.SI(), eigen_method=Newtrinos.BargerEigen()))
     # flux prescribed by the data release: azimuth-averaged Honda 2014 tables at Frejus WITHOUT mountain, solar minimum
     atm_flux = Newtrinos.atm_flux.configure(Newtrinos.atm_flux.AtmFluxConfig(nominal_model=Newtrinos.atm_flux.HKKM("frj-ally-20-01-solmin.d")))
-    earth_layers = Newtrinos.earth_layers.configure()
+    earth_layers = Newtrinos.earth_layers.configure(Newtrinos.earth_layers.VariableDensity())
     xsec = Newtrinos.xsec.configure()
     (; osc, atm_flux, earth_layers, xsec)
 end
@@ -156,11 +156,12 @@ function reweight(params, physics, assets)
     sys_flux = physics.atm_flux.sys_flux(flux, params)
 
     s = assets.true_shape
+    layers = physics.earth_layers.apply_density(assets.layers, params)
 
-    p = physics.osc.osc_prob(e, assets.paths, assets.layers, params)
+    p = physics.osc.osc_prob(e, assets.paths, layers, params)
     nu = @views reshape(sys_flux.nue, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numu, s) .* p[:, :, 2, :]
 
-    p = physics.osc.osc_prob(e, assets.paths, assets.layers, params, anti=true)
+    p = physics.osc.osc_prob(e, assets.paths, layers, params, anti=true)
     nubar = @views reshape(sys_flux.nuebar, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numubar, s) .* p[:, :, 2, :]
 
     (; nu, nubar)

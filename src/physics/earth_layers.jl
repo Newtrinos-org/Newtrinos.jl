@@ -85,11 +85,8 @@ PREM_discontinuities(; continental::Bool=false) = PREM(
 PREM density model exposing an overall Earth-density normalization nuisance parameter.
 
 Wraps a [`PREM`](@ref) profile unchanged, but its [`configure`](@ref) method additionally
-registers an `electron_density_scale` parameter and prior. Unlike [`PREM`](@ref)'s
-`compute_layers`/`compute_paths` closures, `VariableDensity` does not itself rescale the
-layers — the caller is responsible for applying [`scale_densities`](@ref) to the nominal
-layers with `params.electron_density_scale` inside the forward model (see `calc_weights`
-in `src/experiments/super_k/sk_atm_2023/super_k.jl`). This lets a
+registers an `electron_density_scale` parameter and prior, applied by the module's `apply_density`
+([`scale_densities`](@ref)) to the nominal layers inside each forward model. This lets a
 global fit float the overall normalization of the Earth's matter density (relevant to
 matter-effect systematics in atmospheric neutrino oscillations) without refitting the
 underlying PREM shell structure.
@@ -118,6 +115,10 @@ module's matter-effect calculations (see [`Newtrinos.osc.SI`](@ref)).
 - `compute_paths::Function`: function
   `compute_paths(cz, layers; r_detector) -> VectorOfVectors{Path}` computing the layer
   traversal for each cosine-zenith value.
+- `apply_density::Function`: `apply_density(layers, params) -> layers`, the density parameters of the model
+  applied to nominal layers (from `compute_layers` or `compute_chord_paths`): the identity for [`PREM`](@ref),
+  [`scale_densities`](@ref) with `params.electron_density_scale` for [`VariableDensity`](@ref). Forward models
+  call it on their precomputed layers; the paths (geometry) do not depend on the density.
 """
 @kwdef struct EarthLayers <: Newtrinos.Physics
     cfg::DensityModel
@@ -126,6 +127,7 @@ module's matter-effect calculations (see [`Newtrinos.osc.SI`](@ref)).
     compute_layers::Function
     compute_paths::Function
     compute_chord_paths::Function
+    apply_density::Function
 end
 
 """
@@ -155,7 +157,8 @@ function configure(cfg::PREM=PREM())
         priors = (;),
         compute_layers = get_compute_layers(cfg),
         compute_paths = compute_paths,
-        compute_chord_paths = get_compute_chord_paths(cfg)
+        compute_chord_paths = get_compute_chord_paths(cfg),
+        apply_density = (layers, params) -> layers
         )
 end
 
@@ -166,9 +169,7 @@ Create an Earth density physics module with a floatable overall density normaliz
 
 Uses the same `compute_layers`/`compute_paths` closures as [`configure(::PREM)`](@ref)
 (built from `cfg.prem`), but additionally registers an `electron_density_scale`
-parameter (nominal `1.0`, prior `Normal(1.0, 0.068)`). The scale is not applied by
-`compute_layers` itself — callers that want it applied must pass the parameter to
-[`scale_densities`](@ref) explicitly.
+parameter (nominal `1.0`, prior `Normal(1.0, 0.068)`), applied by `apply_density`.
 
 # Arguments
 - `cfg::VariableDensity`: density model wrapping the [`PREM`](@ref) profile to be scaled.
@@ -183,7 +184,8 @@ function configure(cfg::VariableDensity)
         priors = (electron_density_scale = Normal(1.0, 0.068),),
         compute_layers = get_compute_layers(cfg.prem),
         compute_paths = compute_paths,
-        compute_chord_paths = get_compute_chord_paths(cfg.prem)
+        compute_chord_paths = get_compute_chord_paths(cfg.prem),
+        apply_density = (layers, params) -> scale_densities(layers, params.electron_density_scale)
         )
 end
 
