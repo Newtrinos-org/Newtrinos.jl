@@ -1,0 +1,45 @@
+# written by scripts/generate_bestfit.jl: best fit of `sk_solar` alone in its default setup; [params] are read by
+# Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
+[meta]
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
+experiment = "sk_solar"
+log_likelihood = -285.72025738361543
+log_posterior = -268.35026922659847
+newtrinos_commit = "47c1cc5"
+ordering = "NO"
+oscillation_fixed = ["θ₁₃", "θ₂₃", "δCP", "Δm²₃₁"]
+
+    [meta.oscillation]
+    "Δm²₂₁" = 6.958088942677829e-5
+    "Δm²₃₁" = 0.00251
+    "δCP" = 3.4
+    "θ₁₂" = 0.5988052705615088
+    "θ₁₃" = 0.14887328003763659
+    "θ₂₃" = 0.7553801341748091
+
+[params]
+electron_density_scale = 1.0066529117850254
+sk1_solar_energy_resolution = 0.4624596084115747
+sk1_solar_energy_scale = 0.7072552374421776
+sk1_solar_norm = 0.016694277102149827
+sk2_solar_energy_resolution = 0.19458255537682725
+sk2_solar_energy_scale = 0.2987610569618616
+sk2_solar_norm = 0.040922494730220006
+sk3_solar_energy_resolution = 0.046973795080815194
+sk3_solar_energy_scale = 0.4148810910405996
+sk3_solar_norm = 0.5503049810091465
+sk4_solar_energy_resolution = 0.2851717789530008
+sk4_solar_energy_scale = -0.533386198215144
+sk4_solar_norm = -0.38396205676279477
+solar_b8_shape = 0.6125172075118731
+solar_norms = [0.999405442605569, 0.9991733646951512, 1.0445881234250107, 1.0078712481499221, 1.0148690659520396, 1.0071739265295272, 1.0096835972569655, 1.0109056078388712]
+solar_xsec_cl = 0.0
+solar_xsec_ga = 0.0
+"Δm²₂₁" = 6.958088942677829e-5
+"Δm²₃₁" = 0.00251
+"δCP" = 3.4
+"θ₁₂" = 0.5988052705615088
+"θ₁₃" = 0.14887328003763659
+"θ₂₃" = 0.7553801341748091

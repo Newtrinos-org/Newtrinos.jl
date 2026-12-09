@@ -578,8 +578,9 @@ function calc_weights(params, assets, physics)
     E = 10. .^midpoints(assets.loge_grid)
     logE = midpoints(assets.loge_grid)
 
-    layers = haskey(params, :electron_density_scale) ? Newtrinos.earth_layers.scale_densities(assets.nominal_layers, params.electron_density_scale) : assets.nominal_layers
-    paths = physics.earth_layers.compute_paths(assets.cz_midpoints, layers)
+    # density parameters of the Earth model applied to the nominal layers; the paths (geometry) are precomputed
+    layers = physics.earth_layers.apply_density(assets.nominal_layers, params)
+    paths = assets.paths
 
     p = physics.osc.osc_prob(E, paths, layers, params)
     p_anti = physics.osc.osc_prob(E, paths, layers, params; anti=true)
@@ -842,7 +843,7 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     @reset params_nominal.δCP = 4.5379
     ref_layers = ref.earth_layers.compute_layers()
     ref_assets = (; R, flux_nominal = ref_flux, flux_solar_ratio, nominal_layers = ref_layers,
-                  loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
+                  paths = ref.earth_layers.compute_paths(cz_midpoints, ref_layers), loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
     nominal_weights = calc_weights(params_nominal, ref_assets, ref)
 
     # Build energy groups for reco bin overlap energy scale method
@@ -864,7 +865,7 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     masks = (; masks..., sk_i_iii_updown, sk_iv_v_updown)
 
 
-    return (; MC, R, flux_nominal, flux_solar_ratio, nominal_layers, loge_grid, cz_grid, cz_midpoints, xsec, nominal_weights, observed, bininfo, masks,
+    return (; MC, R, flux_nominal, flux_solar_ratio, nominal_layers, paths, loge_grid, cz_grid, cz_midpoints, xsec, nominal_weights, observed, bininfo, masks,
               energy_groups_sk_i_iii, energy_groups_sk_iv_v, analysis_mask)
 
 end

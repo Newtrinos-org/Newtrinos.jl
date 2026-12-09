@@ -45,6 +45,8 @@ function configure(physics=default_physics(), datadir = @__DIR__)
     )
 end
 
+_getfield(nt::NamedTuple, ::Val{k}) where {k} = getfield(nt, k)
+
 function retrieve_period(str::String)
     parse(Int, str[1])
 end
@@ -877,15 +879,18 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
              [(main .* correction .+ neq, snf) for (main, neq, snf, _) in (flux_r(r; correction) for r in 2:6)])
     end
     # survival probabilities per AD (shared by its periods)
-    baselines_km = Dict(ad => collect(df_exp[findfirst(df_exp[!, "AD"] .== ad), [:R1, :R2, :R3, :R4, :R5, :R6]]) ./ 1e3 for ad in unique(df_exp[!, "AD"]))
+    # (detector names are resolved here, at setup: the forward model works with indices only)
+    ad_names = unique(df_exp[!, "AD"])
+    ad_baselines_km = [collect(df_exp[findfirst(df_exp[!, "AD"] .== ad), [:R1, :R2, :R3, :R4, :R5, :R6]]) ./ 1e3 for ad in ad_names]
     # for standard three-flavour vacuum oscillations the closed form of P(ν̄e → ν̄e) is used (identical to osc_prob,
     # but much cheaper with dual numbers); any other oscillation model goes through osc_prob
     oc = osc.cfg
     standard_osc = oc.flavour isa Newtrinos.osc.ThreeFlavour && oc.interaction isa Newtrinos.osc.Vacuum &&
                    oc.propagation isa Newtrinos.osc.Basic && oc.states isa Newtrinos.osc.All
+    # survival probabilities of all ADs, in the order of `ad_names`
     function survival_probabilities(params)
-        standard_osc || return Dict(ad => osc.osc_prob(E_nu_GeV, L, params, anti=true)[:, :, 1, 1] for (ad, L) in baselines_km)
-        Dict(ad => nue_survival(E_nu_GeV, L, params) for (ad, L) in baselines_km)
+        standard_osc || return [osc.osc_prob(E_nu_GeV, L, params, anti=true)[:, :, 1, 1] for L in ad_baselines_km]
+        [nue_survival(E_nu_GeV, L, params) for L in ad_baselines_km]
     end
     final_rebin_idx = Newtrinos.Helpers.rebin_index(fine_binning_Edep, coarse_binning)
 
@@ -894,6 +899,10 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
 
     ## create anti-neutrino forward model
     neutrino_models = OrderedDict()
+
+    ## the same per AD-period, in the order of `detector_list`: (background model, neutrino model, index of the AD's
+    ## survival probabilities)
+    detector_models = []
 
     for (idx, p_AD) in enumerate(detector_list)
         period = retrieve_period(p_AD)
@@ -962,7 +971,7 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             P_th_seconds[r] = sum(P_th_daily[output.day .+ 1] .* output.eff_livetime)
         end
 
-        eff_eres_key = Symbol("dayabay_eff_eres_AD$(AD)")
+        eff_eres_key = Val(Symbol("dayabay_eff_eres_AD$(AD)"))  # type-stable field access
         invL2 = inv.(L2)
         # convert the cross section from e-41cm2 to m2 -> multiply by 1e-4
         flux_norm = 1e-45 * n_p .* P_th_seconds .* invL2
@@ -1026,7 +1035,7 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             spec = vec(sum(reshape(interm_spec, NQ, NFc), dims = 1))
             smeared_spectrum = iav_func(params.dayabay_iav_offdiag_scale[ad_idx], spec)
 
-            eff_eres = params[eff_eres_key]
+            eff_eres = _getfield(params, eff_eres_key)
             # LSNL and the relative energy scale (eff_eres[2]) as one count-conserving distortion of the Escint bins onto
             # the Evis bins (same 50 keV binning); bins below the LSNL curve range are dropped (as in the official model)
             E_vis_edges = lsnl(fine_binning_Edep, params.dayabay_lsnl_pull) .* eff_eres[2]
@@ -1039,21 +1048,20 @@ function get_forward_model(physics, assets; datadir = @__DIR__, debug = false)
             return eff_eres[1] .* coarse_counts .* assets.efficiency
         end
 
-        neutrino_counts(params) = neutrino_counts(params, reactor_fluxes(params), survival_probabilities(params)["AD$(AD)"])
-        neutrino_models[p_AD] = neutrino_counts    
+        P_idx = findfirst(==("AD$(AD)"), ad_names)
+        neutrino_counts(params) = neutrino_counts(params, reactor_fluxes(params), survival_probabilities(params)[P_idx])
+        neutrino_models[p_AD] = neutrino_counts
+        push!(detector_models, (background_counts, neutrino_counts, P_idx))
     end
     if debug
         return (neutrino_models, background_models)
     end
 
+    models = Tuple(detector_models)  # concrete types of the closures: no dynamic dispatch
     function forward_model(params)
         fluxes = reactor_fluxes(params)
         P = survival_probabilities(params)
-        output = []
-        for (c, p_AD) in enumerate(detector_list)
-            push!(output, background_models[p_AD](params) .+ neutrino_models[p_AD](params, fluxes, P["AD$(retrieve_AD(p_AD))"]))
-        end
-        expected = vcat(output...)
+        expected = reduce(vcat, map(((bg, nu, i),) -> bg(params) .+ nu(params, fluxes, P[i]), models))
         distprod(Poisson.(expected))
     end
 

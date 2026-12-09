@@ -49,7 +49,7 @@ end
 function default_physics()
     osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction=Newtrinos.osc.SI(), eigen_method=Newtrinos.BargerEigen()))
     atm_flux = Newtrinos.atm_flux.configure(Newtrinos.atm_flux.AtmFluxConfig(nominal_model=Newtrinos.atm_flux.HKKM("spl-nu-20-01-000.d")))
-    earth_layers = Newtrinos.earth_layers.configure()
+    earth_layers = Newtrinos.earth_layers.configure(Newtrinos.earth_layers.VariableDensity())
     xsec = Newtrinos.xsec.configure()
     (; osc, atm_flux, earth_layers, xsec)
 end
@@ -228,11 +228,12 @@ function reweight(params, physics, assets)
     sys_flux = physics.atm_flux.sys_flux(assets.flux, params)
 
     s = (size(assets.binning.e_fine)[1], size(assets.binning.cz_fine)[1])
+    layers = physics.earth_layers.apply_density(assets.layers, params)
 
-    p = physics.osc.osc_prob(assets.binning.e_fine, assets.paths, assets.layers, params)
+    p = physics.osc.osc_prob(assets.binning.e_fine, assets.paths, layers, params)
     nu = @views reshape(sys_flux.nue, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numu, s) .* p[:, :, 2, :]
 
-    p = physics.osc.osc_prob(assets.binning.e_fine, assets.paths, assets.layers, params, anti=true)
+    p = physics.osc.osc_prob(assets.binning.e_fine, assets.paths, layers, params, anti=true)
     nubar = @views reshape(sys_flux.nuebar, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numubar, s) .* p[:, :, 2, :]
 
     # NC: flavour-summed (unoscillated) flux, separately for ν and ν̄
