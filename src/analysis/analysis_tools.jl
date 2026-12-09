@@ -259,7 +259,7 @@ end
 
 Best-fit values of the experiment's own parameters in its default setup, read from `bestfit.toml` next to the module
 defining the experiment type (see [`module_dir`](@ref)); empty if there is no such file. The files are written by
-`src/utils/generate_bestfit.jl`.
+`scripts/generate_bestfit.jl`.
 """
 function stored_best_fit(x::Newtrinos.Experiment)
     m = parentmodule(typeof(x))

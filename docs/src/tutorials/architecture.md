@@ -110,7 +110,7 @@ samples = Newtrinos.whack_many_moles(posterior, init, target_samplesize=10_000)
 
 For joint fits, `get_params(experiments; start = :best_fit)` starts each experiment's own nuisance parameters at the
 best fit of that experiment alone, stored in a `bestfit.toml` next to its module (written by
-`src/utils/generate_bestfit.jl`). Published Δχ² maps (e.g. of experiments without a public likelihood) can enter a
+`scripts/generate_bestfit.jl`). Published Δχ² maps (e.g. of experiments without a public likelihood) can enter a
 joint fit as an experiment via `Newtrinos.chi2map`.
 
 The `Wrapper` type allows aliasing parameter names across experiments (e.g. sharing a single oscillation parameter between two experiments that use different internal names).

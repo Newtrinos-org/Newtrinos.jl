@@ -21,7 +21,7 @@
 #   --start=k             fit only the k-th start and write the candidate bestfit.start<k>.toml instead of bestfit.toml
 #   --merge               write bestfit.toml from the best candidate bestfit.start*.toml and remove the candidates (no fit)
 #
-#   julia -t N --project=<Newtrinos.jl> src/utils/generate_bestfit.jl [options] <experiment> [<experiment> ...]
+#   julia -t N --project=<Newtrinos.jl> scripts/generate_bestfit.jl [options] <experiment> [<experiment> ...]
 using Newtrinos, Distributions, TOML, Dates, Printf, LinearAlgebra, Base.Threads, FileIO
 using BAT: distprod
 using ValueShapes: ConstValueDist
@@ -113,7 +113,7 @@ function write_best_fit(name, res)
     logmsg("$name best fit: " * repr(d["params"]))          # also in the log, in case writing the file fails
     file = isnothing(START) ? "bestfit.toml" : "bestfit.start$START.toml"
     open(joinpath(N.module_dir(getproperty(N, Symbol(name))), file), "w") do io
-        println(io, "# written by src/utils/generate_bestfit.jl: best fit of `$name` alone in its default setup; [params] are read by")
+        println(io, "# written by scripts/generate_bestfit.jl: best fit of `$name` alone in its default setup; [params] are read by")
         println(io, "# Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only")
         TOML.print(io, d; sorted = true)
     end

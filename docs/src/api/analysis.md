@@ -31,7 +31,7 @@ Newtrinos.correlated_priors_vars
 
 `get_params(experiments; start = :best_fit)` replaces each experiment's own parameters (never physics parameters such
 as the oscillation, cross-section or flux parameters) by the best fit of that experiment alone in its default setup,
-read from `bestfit.toml` next to the experiment's module. The files are written by `src/utils/generate_bestfit.jl`
+read from `bestfit.toml` next to the experiment's module. The files are written by `scripts/generate_bestfit.jl`
 (rerun it when an experiment's data or model change). They are start values only; results do not depend on them.
 
 ```@docs

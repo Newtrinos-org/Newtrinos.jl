@@ -1,4 +1,4 @@
-# written by src/utils/generate_bestfit.jl: best fit of `dayabay` alone in its default setup; [params] are read by
+# written by scripts/generate_bestfit.jl: best fit of `dayabay` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
 converged = true
