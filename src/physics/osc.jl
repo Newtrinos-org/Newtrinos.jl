@@ -1051,18 +1051,16 @@ osc_reduce(matter_matrices, spray_data, path, e, propagation::Spray, dldcz_path)
 function _spray_reduce(matter_matrices, spray_data, path, e, dldcz_path)
     sec = first(path)
     U1, h1 = matter_matrices[sec.layer_idx]
-    S_acc, KE_acc, KT_acc = compute_spray_layer(U1, h1, spray_data[sec.layer_idx], e, sec.length, dldcz_path[1])
+    init = compute_spray_layer(U1, h1, spray_data[sec.layer_idx], e, sec.length, dldcz_path[1])
 
-    for i in 2:length(path)
+    # A fold rather than a loop reassigning static accumulators: Mooncake (v0.5.74) differentiates such loops
+    # wrongly (see `path_amplitude`). Same operations in the same order.
+    foldl(2:length(path); init) do (S_acc, KE_acc, KT_acc), i
         sec = path[i]
         U_n, h_n = matter_matrices[sec.layer_idx]
         S_n, KE_n, KT_n = compute_spray_layer(U_n, h_n, spray_data[sec.layer_idx], e, sec.length, dldcz_path[i])
-        KE_acc = S_acc' * KE_n * S_acc + KE_acc
-        KT_acc = S_acc' * KT_n * S_acc + KT_acc
-        S_acc = S_n * S_acc
+        (S_n * S_acc, S_acc' * KE_n * S_acc + KE_acc, S_acc' * KT_n * S_acc + KT_acc)
     end
-
-    return S_acc, KE_acc, KT_acc
 end
 
 # Compute damping factor for given x and averaging type
