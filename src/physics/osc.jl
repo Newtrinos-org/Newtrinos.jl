@@ -1202,13 +1202,13 @@ at energy `e` [GeV], where ``S_k`` is the [`osc_kernel`](@ref) of the k-th path 
 """
 function path_amplitude(matter_matrices, path, e)
     # Physical order: S_total = S_N · ... · S_1 (later layers multiply from the left)
-    # Path is entry→exit, so each new section's S multiplies from the left
+    # Path is entry→exit, so each new section's S multiplies from the left.
+    # Written as a fold, not as a loop reassigning S: Mooncake (reverse mode, v0.5.74) returns wrong gradients for
+    # the loop with an immutable (static) complex accumulator whose kernel is computed in the loop body. Same
+    # operations in the same order (bit-identical results), no allocations.
     sec = first(path)
-    S = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length)
-    for sec in Iterators.drop(path, 1)
-        S = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length) * S
-    end
-    S
+    foldl((S, sec) -> osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length) * S, Iterators.drop(path, 1);
+          init = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length))
 end
     
 
