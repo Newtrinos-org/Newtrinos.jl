@@ -2,12 +2,19 @@ module minos
 
 using LinearAlgebra
 using Distributions
+using StructArrays
+using ArraysOfArrays
 using HDF5
 using BAT
 using DataStructures
 using CairoMakie
 using Logging
 import ..Newtrinos
+
+
+const L_FD = 735.0          # km
+const RHO = 2.84            # g/cm³
+const YE = 0.5
 
 
 @kwdef struct Minos <: Newtrinos.Experiment
@@ -27,7 +34,7 @@ const XSEC_GENERATOR = :GENIE2_12
 const XSEC_TARGET = :Fe
 
 function default_physics()
-    osc = Newtrinos.osc.configure()
+    osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction = Newtrinos.osc.SI(), eigen_method = Newtrinos.BargerEigen()))
     xsec = Newtrinos.xsec.configure()
     (; osc, xsec)
 end
@@ -100,7 +107,10 @@ function get_assets(physics; datadir = @__DIR__, detectors::Symbol = :FD)
     channels = ["FDCC", "FDNC", "NDCC", "NDNC"]
     experiments = ["minos", "minosPlus"]
 
-    L=735.0
+    L = L_FD
+
+    layers = StructArray{Newtrinos.Layer}((radius = [6371.0], p_density = [RHO * YE], n_density = [RHO * (1 - YE)]))
+    paths = VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(L_FD, 1)]])
 
     ch_data = Dict([
         channel => (
@@ -136,6 +146,8 @@ function get_assets(physics; datadir = @__DIR__, detectors::Symbol = :FD)
         TotalNCCovar = TotalNCCovar,
         observed = detectors == :FD ? (CC = ch_data["FDCC"].observed, NC = ch_data["FDNC"].observed) :
                                       (CC = joint("CC"), NC = joint("NC")),
+        layers = layers,
+        paths = paths,
     )
     if detectors == :FD_ND
         # fixed normalisation: log det of the joint covariance at the nominal prediction
@@ -168,7 +180,7 @@ end
 function get_expected_per_channel(params, physics, assets)
     s = assets.smearings
     w = map(f -> f(params), assets.xsec_weights)
-    p = physics.osc.osc_prob(s.E, [assets.L], params)
+    p = physics.osc.osc_prob(Et, assets.paths, assets.layers, params)
     s.NuMu * (p[:, 1, 2, 2] .* w.NuMu) .+
     s.TrueNC * (vec(sum(p[:, 1, 2, 1:3], dims = 2)) .* w.TrueNC) .+
     s.BeamNue * (p[:, 1, 1, 1] .* w.BeamNue) .+
