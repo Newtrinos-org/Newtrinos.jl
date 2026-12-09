@@ -450,10 +450,15 @@ The experiment's forward model, evaluated without dual numbers when called insid
 partials are all zero in the experiment's parameters (its own and those of its physics modules, `get_params`); that
 result is cached and reused while the parameter values stay the same (the chunks of one gradient). Calls without
 dual numbers (plain evaluation, reverse-mode AD) go to the forward model unchanged.
+
+Exact only if the forward model reads no parameter outside `get_params(x)`. An experiment that declares no parameters
+at all (e.g. a `Chi2Map`, which reads the oscillation parameters through its own mapping functions) is therefore
+always evaluated with dual numbers.
 """
 function sparse_dual_forward_model(x)
     fm = x.forward_model
     deps = Tuple(keys(get_params(x)))
+    isempty(deps) && return fm
     lock = ReentrantLock()
     cache = Ref{Any}(nothing)  # (values of the experiment's parameters, plain result)
     function forward_model(params)
