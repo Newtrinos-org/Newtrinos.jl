@@ -2,12 +2,20 @@ module minos
 
 using LinearAlgebra
 using Distributions
+using StructArrays
+using ArraysOfArrays
 using HDF5
 using BAT
 using DataStructures
 using CairoMakie
 using Logging
 import ..Newtrinos
+
+
+const L_FD = 735.0          # km
+const L_ND = 1.0
+const RHO = 2.84            # g/cm³
+const YE = 0.5
 
 
 @kwdef struct Minos <: Newtrinos.Experiment
@@ -27,7 +35,7 @@ const XSEC_GENERATOR = :GENIE2_12
 const XSEC_TARGET = :Fe
 
 function default_physics()
-    osc = Newtrinos.osc.configure()
+    osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction = Newtrinos.osc.SI(), eigen_method = Newtrinos.BargerEigen()))
     xsec = Newtrinos.xsec.configure()
     (; osc, xsec)
 end
@@ -98,14 +106,18 @@ function get_assets(physics; datadir = @__DIR__, detectors::Symbol = :FD)
     h5file = h5open(joinpath(datadir, "dataRelease.h5"), "r")
 
     channels = ["FDCC", "FDNC", "NDCC", "NDNC"]
+    baselines = [L_FD, L_FD, L_ND, L_ND]
     experiments = ["minos", "minosPlus"]
 
-    L=735.0
+    layers = StructArray{Newtrinos.Layer}((radius = [6371.0], p_density = [RHO * YE], n_density = [RHO * (1 - YE)]))
 
     ch_data = Dict([
         channel => (
             observed = sum([read(h5file["data$(channel)_$(ex)_hist"]) for ex in experiments]),
             bin_edges = read(h5file["data$(channel)_minosPlus_bins"]),
+            L=L,
+            layers = layers,
+            paths = VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(L, 1)]]),
             smearings = (
                 E=(x -> L ./((x[1:end-1] .+ x[2:end]) ./ 2))(read(h5file["hRecoToTrue$(channel)SelectedNuMu_minos_bins1"])),
                 energy_edges=read(h5file["hRecoToTrue$(channel)SelectedNuMu_minos_bins2"]),
@@ -115,9 +127,8 @@ function get_assets(physics; datadir = @__DIR__, detectors::Symbol = :FD)
                 AppNue=sum([read(h5file["hRecoToTrue$(channel)SelectedAppNue_$(ex)_hist"]) for ex in experiments]),
                 AppNuTau=sum([read(h5file["hRecoToTrue$(channel)SelectedAppNuTau_$(ex)_hist"]) for ex in experiments])
             ),
-            L=L,
         )
-        for channel in channels
+        for (channel, L) in zip(channels, baselines)
     ])
 
     TotalCCCovar = (x->reshape(x, fill(Int(sqrt(length(x))), 2)...))(read(h5file["TotalCCCovar"]))
@@ -168,7 +179,7 @@ end
 function get_expected_per_channel(params, physics, assets)
     s = assets.smearings
     w = map(f -> f(params), assets.xsec_weights)
-    p = physics.osc.osc_prob(s.E, [assets.L], params)
+    p = physics.osc.osc_prob(s.E, assets.paths, assets.layers, params)
     s.NuMu * (p[:, 1, 2, 2] .* w.NuMu) .+
     s.TrueNC * (vec(sum(p[:, 1, 2, 1:3], dims = 2)) .* w.TrueNC) .+
     s.BeamNue * (p[:, 1, 1, 1] .* w.BeamNue) .+
