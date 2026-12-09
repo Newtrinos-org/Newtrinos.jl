@@ -1871,7 +1871,11 @@ The configured interaction applies to both the Sun and the Earth: [`SI`](@ref) f
 # night probabilities. Keyed on the parameter values, the energies and the identities of production region, paths
 # and layers; at most `SOLAR_CACHE_SIZE` entries per task.
 const SOLAR_CACHE_SIZE = 64
+# Off for reverse-mode AD (e.g. Mooncake), which runs the model on plain numbers: a cache hit would return values with
+# no derivative attached.
+const SOLAR_CACHE = Ref(true)
 function _solar_cached(compute, key)
+    SOLAR_CACHE[] || return compute()
     cache = get!(() -> Dict{UInt, Any}(), task_local_storage(), :newtrinos_solar_prob_cache)::Dict{UInt, Any}
     haskey(cache, key) && return cache[key]
     length(cache) >= SOLAR_CACHE_SIZE && empty!(cache)
