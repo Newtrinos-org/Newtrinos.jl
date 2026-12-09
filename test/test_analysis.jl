@@ -7,6 +7,7 @@ using LinearAlgebra
 using DensityInterface
 using MeasureBase
 using ValueShapes
+using ForwardDiff
 
 struct MockPhysics <: Newtrinos.Physics
     params::NamedTuple
@@ -276,6 +277,60 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
         likelihood1 = Newtrinos.generate_likelihood((exp1=mock_exp1,))(params)
         likelihood2 = Newtrinos.generate_likelihood((exp2=mock_exp2,))(params)
         @test combined_likelihood == likelihood1 * likelihood2
+    end
+
+    @testset "sparse ForwardDiff in generate_likelihood" begin
+        # exp1: shared mu and own vector a; exp2: shared mu and own b. exp2 counts its evaluations with and without
+        # dual numbers.
+        calls = Dict(:dual => 0, :plain => 0)
+        mock_exp1 = MockExperiment(
+            MockPhysics((mu=1.0,), (mu=Uniform(0.0, 5.0),)),
+            (a=[1.0, 2.0],), (a=product_distribution([Uniform(0, 5), Uniform(0, 5)]),),
+            (observed=[1.0, 2.5],),
+            p -> MvNormal([p.mu * p.a[1], p.mu + p.a[2]^2], I(2)),
+            (p, data=nothing) -> nothing
+        )
+        fm2 = p -> begin
+            calls[eltype(p.b) <: ForwardDiff.Dual ? :dual : :plain] += 1
+            MvNormal([p.mu * p.b, exp(p.b)], I(2))
+        end
+        mock_exp2 = MockExperiment(
+            MockPhysics((mu=1.0,), (mu=Uniform(0.0, 5.0),)),
+            (b=0.5,), (b=Uniform(0.0, 2.0),),
+            (observed=[0.3, 1.4],),
+            fm2,
+            (p, data=nothing) -> nothing
+        )
+        experiments = (exp1=mock_exp1, exp2=mock_exp2)
+        llh = Newtrinos.generate_likelihood(experiments)
+        # dense reference: the same forward models without the sparse wrapper
+        dense = likelihoodof(distprod ∘ Newtrinos.ffanout(map(e -> e.forward_model, experiments)), Newtrinos.get_observed(experiments))
+        unflat(v) = (a=v[1:2], b=v[3], mu=v[4])
+        v0 = [1.2, 0.7, 0.4, 1.3]
+        f(l) = v -> logdensityof(l, unflat(v))
+        @test f(llh)(v0) == f(dense)(v0)
+        # chunk size 1: in the chunks of a[1] and a[2] exp2 has zero partials and is evaluated once without duals
+        v1 = v0 .+ 0.1
+        g_ref0, g_ref1 = ForwardDiff.gradient(f(dense), v0), ForwardDiff.gradient(f(dense), v1)
+        cfg = ForwardDiff.GradientConfig(f(llh), v0, ForwardDiff.Chunk{1}())
+        calls[:dual] = calls[:plain] = 0
+        @test ForwardDiff.gradient(f(llh), v0, cfg) ≈ g_ref0 rtol = 1e-12
+        @test calls[:dual] == 2   # chunks of b and mu
+        @test calls[:plain] == 1  # chunks of a[1] and a[2] share one plain evaluation (cached)
+        # a new point invalidates the cache
+        @test ForwardDiff.gradient(f(llh), v1, cfg) ≈ g_ref1 rtol = 1e-12
+        @test calls[:plain] == 2
+        # helpers
+        d = ForwardDiff.Dual(1.0, 0.0)
+        @test Newtrinos._has_dual((x = 1.0, y = [d]))
+        @test !Newtrinos._has_dual((x = 1.0, y = [2.0], z = "s"))
+        @test Newtrinos._has_dual(Any[1.0, d])
+        @test !Newtrinos._has_partials((x = [d], y = 2.0))
+        @test Newtrinos._has_partials((x = ForwardDiff.Dual(1.0, 1.0),))
+        @test Newtrinos._strip_dual((x = [d], y = 2.0, z = :s)) == (x = [1.0], y = 2.0, z = :s)
+        # an experiment without parameters (reads its inputs by other means) always gets the forward model itself
+        noparams = MockExperiment(MockPhysics((;), (;)), (;), (;), (observed=[0.0],), p -> MvNormal([0.0], I(1)), (p, data=nothing) -> nothing)
+        @test Newtrinos.sparse_dual_forward_model(noparams) === noparams.forward_model
     end
 
     @testset "Wrapper alias translation in a joint (multi-experiment) forward_model/plot" begin
