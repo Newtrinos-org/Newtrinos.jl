@@ -1,26 +1,44 @@
 # written by src/utils/generate_bestfit.jl: best fit of `deepcore_8y` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
-date = "2026-10-15"
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
 experiment = "deepcore_8y"
-log_likelihood = -723.1944311676276
-log_posterior = -703.5478645899133
-newtrinos_commit = "3c346d7"
+log_likelihood = -724.071216709173
+log_posterior = -713.8414768953448
+newtrinos_commit = "47c1cc5"
 ordering = "NO"
+oscillation_fixed = ["θ₁₂", "θ₁₃", "δCP", "Δm²₂₁"]
 
     [meta.oscillation]
-    "Δm²₂₁" = 6.642484193053386e-5
-    "Δm²₃₁" = 0.00267417173440313
-    "δCP" = 2.829340682022066
-    "θ₁₂" = 0.7850327363143992
-    "θ₁₃" = 0.29404343492917095
-    "θ₂₃" = 0.7915537790022495
+    "Δm²₂₁" = 7.49e-5
+    "Δm²₃₁" = 0.002494082792912952
+    "δCP" = 3.4
+    "θ₁₂" = 0.5872523687443223
+    "θ₁₃" = 0.14887328003763659
+    "θ₂₃" = 0.7874471562016193
 
 [params]
-deepcore_overall_norm = 0.8515266372245555
-deepcore_atm_muon_norm = 1.2090649105649693
-deepcore_ice_absorption = 0.9695497300641661
-deepcore_ice_scattering = 0.9931841851879935
-deepcore_opt_eff_overall = 1.0576035071477434
-deepcore_rel_eff_p0 = -0.21003131254894103
-deepcore_rel_eff_p1 = -0.045994521828187696
+atm_flux_delta_spectral_index = 0.05686962701165698
+atm_flux_nuenuebar_sigma = 0.14771277758385604
+atm_flux_nuenumu_sigma = 0.10750925566465307
+atm_flux_numunumubar_sigma = 0.46318599260198934
+atm_flux_updown_sigma = 7.93017023192084e-6
+atm_flux_uphorizontal_sigma = -0.1065965086365201
+deepcore_atm_muon_norm = 1.257917194058174
+deepcore_ice_absorption = 0.9713562065639236
+deepcore_ice_scattering = 0.990663405341498
+deepcore_opt_eff_overall = 1.0611258223488946
+deepcore_overall_norm = 0.8410878133014588
+deepcore_rel_eff_p0 = -0.22999732092491687
+deepcore_rel_eff_p1 = -0.04608001627393618
+electron_density_scale = 1.0048288789747122
+xsec_nc_norm = 1.112500232414584
+xsec_nutau_cc_norm = 0.9651301285043199
+"Δm²₂₁" = 7.49e-5
+"Δm²₃₁" = 0.002494082792912952
+"δCP" = 3.4
+"θ₁₂" = 0.5872523687443223
+"θ₁₃" = 0.14887328003763659
+"θ₂₃" = 0.7874471562016193

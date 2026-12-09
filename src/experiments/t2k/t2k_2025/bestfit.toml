@@ -1,28 +1,41 @@
 # written by src/utils/generate_bestfit.jl: best fit of `t2k` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
-date = "2026-12-07"
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
 experiment = "t2k"
-log_likelihood = -341.7198351340854
-log_posterior = -294.024795486487
-newtrinos_commit = "fc16d79"
-ordering = "IO"
+log_likelihood = -341.91028307736696
+log_posterior = -305.82315719582186
+newtrinos_commit = "47c1cc5"
+ordering = "NO"
+oscillation_fixed = ["θ₁₂", "Δm²₂₁"]
 
     [meta.oscillation]
-    "Δm²₂₁" = 8.999984843710663e-5
-    "Δm²₃₁" = -0.0024714969954191257
-    "δCP" = 5.038001653176721
-    "θ₁₂" = 0.7850399811952062
-    "θ₁₃" = 0.1607470668812121
-    "θ₂₃" = 0.7702576290149115
+    "Δm²₂₁" = 7.49e-5
+    "Δm²₃₁" = 0.0025695644541790016
+    "δCP" = 3.902313107368013
+    "θ₁₂" = 0.5872523687443223
+    "θ₁₃" = 0.15777183635429648
+    "θ₂₃" = 0.7737246711137198
 
 [params]
-t2k_cc1pi_norm = 1.0174100454737252
-t2k_energy_scale = 0.9997195398475123
-t2k_fhc1re1de_norm = 1.0692021474053952
-t2k_fhc1re_norm = 0.9973232990271382
-t2k_fhc1rmu_norm = 0.9848012574888215
-t2k_overall_norm = 0.9842475242348528
-t2k_rhc1re_norm = 0.9977386275519352
-t2k_rhc1rmu_norm = 0.9981066681506521
-t2k_rhc_norm = 0.9957829663923127
+t2k_cc1pi_norm = 1.0173393968625142
+t2k_energy_scale = 0.9998609628286869
+t2k_fhc1re1de_norm = 1.0715994299942921
+t2k_fhc1re_norm = 0.9965394229244244
+t2k_fhc1rmu_norm = 0.984857395221887
+t2k_overall_norm = 0.9843284791892061
+t2k_rhc1re_norm = 0.9987231207810994
+t2k_rhc1rmu_norm = 0.9981541867470672
+t2k_rhc_norm = 0.9962721853281222
+xsec_nc_norm = 1.0693472449793386
+xsec_nonqe_norm = 1.0169741537681527
+xsec_nue_numu_ratio_nu = 1.0005697210864068
+xsec_nue_numu_ratio_nubar = 0.9992476065784544
+"Δm²₂₁" = 7.49e-5
+"Δm²₃₁" = 0.0025695644541790016
+"δCP" = 3.902313107368013
+"θ₁₂" = 0.5872523687443223
+"θ₁₃" = 0.15777183635429648
+"θ₂₃" = 0.7737246711137198
