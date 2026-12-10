@@ -892,20 +892,30 @@ Per-event cross-section weights for events of mixed currents (`current[i] ∈ (:
 """
 function event_weights(xs, E, current::AbstractArray{Symbol}; flavour::Symbol, anti::Bool, target::Symbol,
                        generator::Symbol, process = :all)
-    current = vec(current)
-    process = process isa AbstractArray ? vec(process) : process
-    idx_nc = findall(current .=== :NC)
-    idx_cc = findall(current .!== :NC)
+    cur = vec(current)
+    proc = process isa AbstractArray ? vec(process) : process
     Ev = collect(Float64, vec(E))
-    wnc = xs.weights(Ev[idx_nc]; flavour, anti, current = :NC, target, generator)
-    wcc = xs.weights(Ev[idx_cc]; flavour, anti, current = :CC, target, generator,
-                     process = process isa AbstractVector ? process[idx_cc] : process)
     n = length(Ev)
+    # the weights of one current, once per distinct (energy, process), and per event the position of its own: events
+    # that share them (e.g. all events of a true-energy bin, evaluated at its centre) share one weight evaluation
+    function distinct(c)
+        idx = c === :NC ? findall(cur .=== :NC) : findall(cur .!== :NC)
+        pr = c === :CC && proc isa AbstractVector ? proc[idx] : nothing
+        key = isnothing(pr) ? Ev[idx] : collect(zip(Ev[idx], pr))
+        u = unique(key)
+        pos = Dict(k => i for (i, k) in enumerate(u))
+        w = c === :NC ? xs.weights(u; flavour, anti, current = :NC, target, generator) :
+            xs.weights(isnothing(pr) ? u : first.(u); flavour, anti, current = :CC, target, generator,
+                       process = isnothing(pr) ? proc : last.(u))
+        idx, [pos[k] for k in key], w
+    end
+    idx_nc, at_nc, wnc = distinct(:NC)
+    idx_cc, at_cc, wcc = distinct(:CC)
     function (params)
         a = wnc(params); b = wcc(params)
         w = Vector{promote_type(eltype(a), eltype(b))}(undef, n)
-        w[idx_nc] .= a
-        w[idx_cc] .= b
+        @views w[idx_nc] .= a[at_nc]
+        @views w[idx_cc] .= b[at_cc]
         w
     end
 end
