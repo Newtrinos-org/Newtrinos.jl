@@ -1442,8 +1442,11 @@ function propagate(U, h, E, paths::VectorOfVectors{Path}, layers::StructVector{L
 end
 
 function _fill_matter!(p, H_eff, E, layers, paths, anti, propagation, interaction, eigen_method)
+    # one buffer for the per-layer matrices, refilled per energy (a new vector per energy, of dual numbers in a
+    # gradient, was most of the allocations)
+    matter_matrices = [compute_matter_matrices(H_eff, first(E), layer, anti, interaction, eigen_method) for layer in layers]
     for (ie, e) in enumerate(E)
-        matter_matrices = [compute_matter_matrices(H_eff, e, layer, anti, interaction, eigen_method) for layer in layers]
+        ie > 1 && map!(layer -> compute_matter_matrices(H_eff, e, layer, anti, interaction, eigen_method), matter_matrices, layers)
         for (ip, path) in enumerate(paths)
             @views p[:, :, ie, ip] .= osc_reduce(matter_matrices, path, e, propagation)
         end
@@ -1820,8 +1823,11 @@ function earth_mass_to_flavour(U, h, E, paths, layers, interaction::SI, eigen_me
     n = length(h)
     T = real(promote_type(eltype(H_eff), eltype(E), eltype(layers.p_density), eltype(layers.n_density)))
     R = Array{T}(undef, length(E), length(paths), n, n)
+    isempty(E) && return R
+    # one buffer for the per-layer matrices, refilled per energy (see `_fill_matter!`)
+    matter_matrices = [compute_matter_matrices(H_eff, first(E), layer, false, interaction, eigen_method) for layer in layers]
     for (ie, e) in enumerate(E)
-        matter_matrices = [compute_matter_matrices(H_eff, e, layer, false, interaction, eigen_method) for layer in layers]
+        ie > 1 && map!(layer -> compute_matter_matrices(H_eff, e, layer, false, interaction, eigen_method), matter_matrices, layers)
         for (ip, path) in enumerate(paths)
             amp = isempty(path) ? U : path_amplitude(matter_matrices, path, e) * U
             for i in 1:n, β in 1:n
