@@ -32,11 +32,13 @@ Detection cross sections for solar neutrino experiments.
 - `capture::Function`: `capture(target, E, params)`, absorption cross section [cm²] on
   `target` `:cl37` or `:ga71` at neutrino energy `E` [MeV].
 """
-@kwdef struct SolarXsec <: Newtrinos.Physics
-    params::NamedTuple
-    priors::NamedTuple
-    dσdT_es::Function
-    capture::Function
+@kwdef struct SolarXsec{Tparams<:NamedTuple, Tpriors<:NamedTuple, TdσdT_es<:Function, Tcapture<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    params::Tparams
+    priors::Tpriors
+    dσdT_es::TdσdT_es
+    capture::Tcapture
 end
 
 """

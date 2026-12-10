@@ -153,17 +153,19 @@ Configured cross-section physics module, returned by [`configure`](@ref).
 - `weights::Function`: the common reweighting interface of all models, see [`get_weights`](@ref).
 - `sigma::Union{Function, Nothing}`: absolute σ/E with uncertainties, when supported by `cfg`.
 """
-@kwdef struct Xsec <: Newtrinos.Physics
-    cfg::XsecModel
-    params::NamedTuple
-    priors::NamedTuple
-    scale::Function
-    dσdE::Union{Function, Nothing} = nothing
-    scale_event::Union{Function, Nothing} = nothing  # per-event reweighting with GENIE interaction codes
-    event_weights::Union{Function, Nothing} = nothing # fast path: precompute(E,codes,flav,ia,anti) -> (params)->weights
-    grid_weights::Union{Function, Nothing} = nothing  # fast path: precompute(E_grid,flav,ia,anti) -> (params)->weights
-    weights::Function
-    sigma::Union{Function, Nothing} = nothing
+@kwdef struct Xsec{Tcfg<:XsecModel, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tscale<:Function, TdσdE<:Union{Function, Nothing}, Tscale_event<:Union{Function, Nothing}, Tevent_weights<:Union{Function, Nothing}, Tgrid_weights<:Union{Function, Nothing}, Tweights<:Function, Tsigma<:Union{Function, Nothing}} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    scale::Tscale
+    dσdE::TdσdE = nothing
+    scale_event::Tscale_event = nothing  # per-event reweighting with GENIE interaction codes
+    event_weights::Tevent_weights = nothing # fast path: precompute(E,codes,flav,ia,anti) -> (params)->weights
+    grid_weights::Tgrid_weights = nothing  # fast path: precompute(E_grid,flav,ia,anti) -> (params)->weights
+    weights::Tweights
+    sigma::Tsigma = nothing
 end
 
 

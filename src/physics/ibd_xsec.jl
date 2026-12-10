@@ -42,14 +42,16 @@ Constants: PDG 2024 masses and neutron lifetime, f = 1, g = 1.2701, f₂ = 3.706
     f2::Float64 = 3.706
 end
 
-@kwdef struct IBDXsec <: Newtrinos.Physics
-    cfg::IBDModel
-    params::NamedTuple
-    priors::NamedTuple
-    xsec::Function
-    Epos::Function
-    Enu::Function
-    jacobian::Function = (x...) -> 1.0
+@kwdef struct IBDXsec{Tcfg<:IBDModel, Tparams<:NamedTuple, Tpriors<:NamedTuple, Txsec<:Function, TEpos<:Function, TEnu<:Function, Tjacobian<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    xsec::Txsec
+    Epos::TEpos
+    Enu::TEnu
+    jacobian::Tjacobian = (x...) -> 1.0
 end
 
 

@@ -130,12 +130,14 @@ Configured atmospheric flux physics module, returned by [`configure`](@ref).
   `sys_flux(flux, params) -> NamedTuple` applying systematic modifications to the
   nominal flux and returning per-flavour flux arrays.
 """
-@kwdef struct AtmFlux <: Newtrinos.Physics
-    cfg::AtmFluxConfig
-    params::NamedTuple
-    priors::NamedTuple
-    nominal_flux::Function
-    sys_flux::Function
+@kwdef struct AtmFlux{Tcfg<:AtmFluxConfig, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tnominal_flux<:Function, Tsys_flux<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    nominal_flux::Tnominal_flux
+    sys_flux::Tsys_flux
 end
 
 """

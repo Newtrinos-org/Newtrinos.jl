@@ -41,13 +41,15 @@ const MEV_TO_J = 1.602176634e-13
 - `ibd_xsec(E)`: IBD cross section [cm²].
 - `fission_rate(P_MW, fractions)`: fissions per second at thermal power `P_MW` [MW].
 """
-@kwdef struct ReactorFlux <: Newtrinos.Physics
-    params::NamedTuple = NamedTuple()
-    priors::NamedTuple = NamedTuple()
-    isotope_spectrum::Function
-    spectrum::Function
-    ibd_xsec::Function
-    fission_rate::Function
+@kwdef struct ReactorFlux{Tparams<:NamedTuple, Tpriors<:NamedTuple, Tisotope_spectrum<:Function, Tspectrum<:Function, Tibd_xsec<:Function, Tfission_rate<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    params::Tparams = NamedTuple()
+    priors::Tpriors = NamedTuple()
+    isotope_spectrum::Tisotope_spectrum
+    spectrum::Tspectrum
+    ibd_xsec::Tibd_xsec
+    fission_rate::Tfission_rate
 end
 
 isotope_spectrum(iso::Symbol, E) = (a = HM_COEFFS[iso]; exp(a[1] + E * (a[2] + E * (a[3] + E * (a[4] + E * (a[5] + E * a[6]))))))

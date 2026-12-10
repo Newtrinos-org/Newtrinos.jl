@@ -120,14 +120,16 @@ module's matter-effect calculations (see [`Newtrinos.osc.SI`](@ref)).
   [`scale_densities`](@ref) with `params.electron_density_scale` for [`VariableDensity`](@ref). Forward models
   call it on their precomputed layers; the paths (geometry) do not depend on the density.
 """
-@kwdef struct EarthLayers <: Newtrinos.Physics
-    cfg::DensityModel
-    params::NamedTuple
-    priors::NamedTuple
-    compute_layers::Function
-    compute_paths::Function
-    compute_chord_paths::Function
-    apply_density::Function
+@kwdef struct EarthLayers{Tcfg<:DensityModel, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tcompute_layers<:Function, Tcompute_paths<:Function, Tcompute_chord_paths<:Function, Tapply_density<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    compute_layers::Tcompute_layers
+    compute_paths::Tcompute_paths
+    compute_chord_paths::Tcompute_chord_paths
+    apply_density::Tapply_density
 end
 
 """

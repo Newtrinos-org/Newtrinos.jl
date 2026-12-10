@@ -23,11 +23,13 @@ pion-at-rest decay kinematics.
 - `flux::Function`: closure `flux(params) -> NamedTuple` returning the scaled flux
   components and total flux.
 """
-@kwdef struct SNSFlux <: Newtrinos.Physics
-    params::NamedTuple
-    priors::NamedTuple
-    assets::NamedTuple
-    flux::Function
+@kwdef struct SNSFlux{Tparams<:NamedTuple, Tpriors<:NamedTuple, Tassets<:NamedTuple, Tflux<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    params::Tparams
+    priors::Tpriors
+    assets::Tassets
+    flux::Tflux
 end
 const gf = 1.1663787e-11
 const me = 0.510998

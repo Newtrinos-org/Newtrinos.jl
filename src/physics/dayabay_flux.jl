@@ -43,16 +43,18 @@ end
 
 struct DayaBayFlux <: FluxModel end
 
-@kwdef struct ReactorFlux <: Newtrinos.Physics
-    cfg::ReactorFluxConfig
-    params::NamedTuple
-    priors::NamedTuple
-    flux::Function
-    flux_on_mesh::Function
+@kwdef struct ReactorFlux{Tcfg<:ReactorFluxConfig, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tflux<:Function, Tflux_on_mesh<:Function, Toverwrite_fission_fractions} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    flux::Tflux
+    flux_on_mesh::Tflux_on_mesh
     datadir::String
     average::Bool
     corr_mode::Symbol
-    overwrite_fission_fractions
+    overwrite_fission_fractions::Toverwrite_fission_fractions
 end
 
 function configure(cfg::ReactorFluxConfig = ReactorFluxConfig())
@@ -300,16 +302,19 @@ function get_flux_on_mesh(cfg::DayaBayFlux; datadir = datadir, average = false, 
     default_params = get_params(cfg, datadir=datadir, N_pulls=N_pulls)
     fissions_per_second_nom_bar_nom_th_power = GJ_to_MeV / sum(fractions .* default_params.reactor_energy_per_fission)
 
+    # rebind the variables assigned in branches above: captured as they are, the closures below would see them boxed
+    # (`Core.Box`, type unknown at compile time), and every flux evaluation would dispatch at run time
+    let fractions = fractions, spec_edges = spec_edges, snf_rel_corr = snf_rel_corr
     function on_mesh(E::AbstractVector)
         #shape for each isotope
         S = [f.(E) for f in isotope_shapes]
         #relative NEQ correction for each isotope
         NEQ = [neq_rel_corr[i].(E) .* S[i] for i in 1:4]
         #relative SNF correction for each isotope for each reactor
-        if average
-            SNF = fissions_per_second_nom_bar_nom_th_power .* sum(fractions[i] .* S[i] for i in 1:4) .* snf_rel_corr.(E)
+        SNF = if average
+            fissions_per_second_nom_bar_nom_th_power .* sum(fractions[i] .* S[i] for i in 1:4) .* snf_rel_corr.(E)
         else
-            SNF = [fissions_per_second_nom_bar_nom_th_power .* sum(fractions[i] .* S[i] for i in 1:4) .* snf_rel_corr[r].(E) for r in 1:6]
+            [fissions_per_second_nom_bar_nom_th_power .* sum(fractions[i] .* S[i] for i in 1:4) .* snf_rel_corr[r].(E) for r in 1:6]
         end
         # linear interpolation weights of the correction exponent between the edges (extrapolated outside)
         #=
@@ -347,6 +352,7 @@ function get_flux_on_mesh(cfg::DayaBayFlux; datadir = datadir, average = false, 
             end
             return main, neq, snf_scale .* SNF_fac, correction
         end
+    end
     end
 end
 

@@ -491,13 +491,15 @@ experiment's `configure(physics=...)` method.
 - `osc_prob::Function`: closure computing oscillation probabilities. See
   [`get_osc_prob`](@ref) for the two call signatures.
 """
-@kwdef struct Osc <: Newtrinos.Physics
-    cfg::OscillationConfig
-    params::NamedTuple
-    priors::NamedTuple
-    matrices::Function
-    osc_prob::Function
-    solar_prob::Function
+@kwdef struct Osc{Tcfg<:OscillationConfig, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tmatrices<:Function, Tosc_prob<:Function, Tsolar_prob<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    matrices::Tmatrices
+    osc_prob::Tosc_prob
+    solar_prob::Tsolar_prob
 end
 
 """
