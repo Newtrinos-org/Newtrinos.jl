@@ -14,6 +14,7 @@ using SpecialFunctions: besseli
 using JLD2
 using Optim
 using ..Newtrinos
+import ForwardDiff
 
 @kwdef struct SuperKAtm <: Newtrinos.Experiment
     physics::NamedTuple
@@ -486,6 +487,23 @@ end
 function contract_R(R_flat, weighted_flux)
     # R_flat is (n_bins, n_E*n_cz), weighted_flux is (n_E, n_cz)
     R_flat * vec(weighted_flux)
+end
+
+# With dual numbers (ForwardDiff) `R_flat * w` falls back to a generic matrix-vector product, half of Super-K's
+# gradient time: lay out values and partials as the columns of a Float64 matrix and use one BLAS product instead
+# (equal up to the summation order, ~1e-16 relative)
+function contract_R(R_flat::Matrix{Float64}, weighted_flux::AbstractArray{ForwardDiff.Dual{T, Float64, K}}) where {T, K}
+    w = vec(weighted_flux)
+    D = Matrix{Float64}(undef, length(w), K + 1)
+    @inbounds for (i, x) in enumerate(w)
+        D[i, 1] = ForwardDiff.value(x)
+        p = ForwardDiff.partials(x)
+        for j in 1:K
+            D[i, j + 1] = p[j]
+        end
+    end
+    Y = R_flat * D
+    [ForwardDiff.Dual{T}(Y[b, 1], ForwardDiff.Partials(ntuple(j -> Y[b, j + 1], Val(K)))) for b in axes(Y, 1)]
 end
 
 function make_gaussian_kernel_matrix(n, sigma_bins)
