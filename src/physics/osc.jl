@@ -1057,10 +1057,11 @@ function _spray_reduce(matter_matrices, spray_data, path, e, dldcz_path)
 
     # A fold rather than a loop reassigning static accumulators: Mooncake (v0.5.74) differentiates such loops
     # wrongly (see `path_amplitude`). Same operations in the same order.
+    # (`sec_i`, not `sec`: assigning `sec` in the closure would rebind the outer variable and box it, `Core.Box`)
     foldl(2:length(path); init) do (S_acc, KE_acc, KT_acc), i
-        sec = path[i]
-        U_n, h_n = matter_matrices[sec.layer_idx]
-        S_n, KE_n, KT_n = compute_spray_layer(U_n, h_n, spray_data[sec.layer_idx], e, sec.length, dldcz_path[i])
+        sec_i = path[i]
+        U_n, h_n = matter_matrices[sec_i.layer_idx]
+        S_n, KE_n, KT_n = compute_spray_layer(U_n, h_n, spray_data[sec_i.layer_idx], e, sec_i.length, dldcz_path[i])
         (S_n * S_acc, S_acc' * KE_n * S_acc + KE_acc, S_acc' * KT_n * S_acc + KT_acc)
     end
 end
