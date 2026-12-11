@@ -1,6 +1,6 @@
 # Global three-flavour fit, v1: the experiments, their common physics, the physics priors and the joint likelihood.
 #
-#   include("fits/global_fit_v1.jl")
+#   include("fits/global_fit_v1/global_fit_v1.jl")
 #   g = GlobalFitV1.setup()                              # all experiments, normal ordering
 #   g = GlobalFitV1.setup(ordering = :IO)
 #   g = GlobalFitV1.setup(experiments = (:t2k, :nova))   # any subset, same physics and priors
