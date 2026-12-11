@@ -3,7 +3,7 @@
 # `Newtrinos.profile(...; seeding = :path)` from the ordering's best fit: outward from the best fit, every point started
 # from the linear extrapolation of the previous ones.
 #   julia -t 24 --project=fits/global_fit_v1 fits/global_fit_v1/run_profiles.jl <NO|IO> <outdir> --seed=<result.jld2>
-#         [--ad=mooncake|forward] [--only=θ₁₂,δCP]
+#         [--ad=mooncake|forward] [--only=θ₁₂,δCP] [--grids=θ₁₂:0.2:0.45:11,...] [--exps=t2k,nova]
 # --seed: the ordering's best fit (result.jld2 of run_fit.jl). Per scan, <outdir>/<param>/: the fits (cache files: a
 # rerun skips the finished points) and profile.jld2 with `param`, `kind`, `grid` (in the scanned quantity: sin²θ for
 # the angles), `bestfit_value` (same quantity),
@@ -23,6 +23,13 @@ const SCANS = [(:θ₂₃, :sin2, collect(LinRange(0.40, 0.60, 11))),
                (:δCP, :value, collect(LinRange(0, 2π, 13))[1:12]),
                (:Δm²₂₁, :value, collect(LinRange(6.8e-5, 8.2e-5, 11))),
                (:Δm²₃₁, :value, ORD === :NO ? collect(LinRange(2.43e-3, 2.58e-3, 11)) : collect(LinRange(-2.51e-3, -2.36e-3, 11)))]
+# --grids=θ₁₂:0.2:0.45:11,Δm²₂₁:4e-5:1.1e-4:15 replaces those grids (same quantity: sin²θ for the angles), e.g. for
+# experiment groups whose best fits lie outside the global grids
+for g in split(opt("grids", ""), ",", keepempty = false)
+    k, lo, hi, n = split(g, ":"); i = findfirst(s -> string(s[1]) == k, SCANS)
+    i === nothing && error("--grids: unknown parameter $k")
+    SCANS[i] = (SCANS[i][1], SCANS[i][2], collect(LinRange(parse(Float64, lo), parse(Float64, hi), parse(Int, n))))
+end
 pval(kind, x) = kind === :sin2 ? asin(sqrt(x)) : x
 mkpath(OUT)
 logmsg("profiles, ordering $ORD, seed $SEED, AD $AD, threads $(Threads.nthreads())")
