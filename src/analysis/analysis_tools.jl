@@ -907,6 +907,16 @@ end
 # a + f (b − a), field by field (scalars and arrays)
 _lerp(a::NamedTuple, b::NamedTuple, f) = map((u, w) -> u .+ f .* (w .- u), a, b)
 
+# An extrapolated start with every parameter outside its prior's support (e.g. a rate pushed below zero) put back to
+# its value in `fallback`, so one such parameter does not discard the extrapolation of all others.
+function _within_support(prior, q::NamedTuple, fallback::NamedTuple)
+    NamedTuple{keys(q)}(map(keys(q)) do k
+        d = prior[k]
+        d isa ValueShapes.ConstValueDist && return q[k]
+        isfinite(logdensityof(d, q[k])) ? q[k] : fallback[k]
+    end)
+end
+
 """
     _profile_path(likelihood, scanpoints, var, grid, params, cache_dir; adsel) -> Vector
 
@@ -932,7 +942,10 @@ function _profile_path(likelihood, scanpoints, var, grid, params, cache_dir; ads
             x = grid[i]
             set(q) = merge(q, NamedTuple{(var,)}((x,)))
             starts = Any[("previous", set(pp[end]))]
-            length(px) >= 2 && push!(starts, ("linear", set(_lerp(pp[end-1], pp[end], (x - px[end-1]) / (px[end] - px[end-1])))))
+            if length(px) >= 2
+                lin = set(_lerp(pp[end-1], pp[end], (x - px[end-1]) / (px[end] - px[end-1])))
+                push!(starts, ("linear", _within_support(scanpoints[i], lin, starts[1][2])))
+            end
             lps = [logpost(st, scanpoints[i]) for (_, st) in starts]
             k = argmax(lps)
             @info "profile $var = $x: start from $(starts[k][1]), log posterior $(lps[k])"
@@ -970,7 +983,8 @@ Also collects meta data of the profile process and attaches it the returned obje
   to `AutoPolyesterForwardDiff()` otherwise (also for `seeding = :path`).
 - `seeding`: `:independent` (default): every grid point is fitted from `params`, in parallel. `:path` (one scanned
   parameter; `params` must be the best fit): the points are fitted one after another outward from the best fit, each
-  started from the linear extrapolation of the previous results along the profile (see [`_profile_path`](@ref)). Much
+  started from the linear extrapolation of the previous results along the profile (parameters it would push out of
+  their prior's support keep their previous value; see [`_profile_path`](@ref)). Much
   faster for fits with many nuisance parameters, where a start far from the profile point costs hundreds of gradients.
   Not with `starts` or `map_func`.
 - `starts`: start-value overrides for multi-start fits, e.g.

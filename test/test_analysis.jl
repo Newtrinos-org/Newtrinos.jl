@@ -758,6 +758,10 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
             @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3, :b => 3), bf; seeding = :path)
             @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :path, starts = [(;), (b = 1.0,)])
             @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :nonsense)
+            # an extrapolated parameter outside its prior's support falls back to its previous value, the others are kept
+            sp = distprod(; priors..., a = 0.5)
+            q = Newtrinos._within_support(sp, (a = 0.5, b = 6.0, c = 1.0), (a = 0.5, b = 4.0, c = 0.0))
+            @test q == (a = 0.5, b = 4.0, c = 1.0)
         end
 
         @testset "profile fallback to scan" begin
