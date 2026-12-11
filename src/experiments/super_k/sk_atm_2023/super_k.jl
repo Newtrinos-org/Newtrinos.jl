@@ -586,7 +586,8 @@ function calc_weights(params, assets, physics)
 
     flux = physics.atm_flux.sys_flux(assets.flux_nominal, params)
 
-    # Interpolate between solar min (s=0) and solar max (s=1)
+    # Interpolate between solar min (s=0) and solar max (s=1): (1-s)·Φ_min + s·Φ_max, with the configured nominal flux
+    # taken as the solar-min flux and the HKKM Kamioka max/min ratio as the modulation
     s_sol = haskey(params, :sk_solar_activity) ? params.sk_solar_activity : zero(eltype(E))
     flux = (
         nue     = flux.nue     .* (1 .+ s_sol .* (assets.flux_solar_ratio.nue .- 1)),
@@ -794,16 +795,14 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     E_mid = 10. .^midpoints(loge_grid)
     flux_nominal = physics.atm_flux.nominal_flux(E_mid, cz_midpoints)
 
-    # Precompute solar max/min flux ratio for solar activity interpolation
-    solmax_physics = Newtrinos.atm_flux.configure(Newtrinos.atm_flux.AtmFluxConfig(
-        nominal_model=Newtrinos.atm_flux.HKKM("kam-ally-20-01-mtn-solmax.d")))
-    flux_solmax = solmax_physics.nominal_flux(E_mid, cz_midpoints)
-    flux_solar_ratio = (
-        nue     = Float64.(flux_solmax.nue ./ flux_nominal.nue),
-        numu    = Float64.(flux_solmax.numu ./ flux_nominal.numu),
-        nuebar  = Float64.(flux_solmax.nuebar ./ flux_nominal.nuebar),
-        numubar = Float64.(flux_solmax.numubar ./ flux_nominal.numubar),
-    )
+    # Solar max/min flux ratio for the solar activity interpolation, from the HKKM Kamioka tables (with mountain) and
+    # independent of the configured nominal flux, so that only the solar modulation enters (not the difference between
+    # flux models when SK is configured with another nominal flux)
+    hkkm_kamioka(fname) = Newtrinos.atm_flux.configure(Newtrinos.atm_flux.AtmFluxConfig(
+        nominal_model=Newtrinos.atm_flux.HKKM(fname))).nominal_flux(E_mid, cz_midpoints)
+    flux_solmin = hkkm_kamioka("kam-ally-20-01-mtn-solmin.d")
+    flux_solmax = hkkm_kamioka("kam-ally-20-01-mtn-solmax.d")
+    flux_solar_ratio = NamedTuple(f => Float64.(getproperty(flux_solmax, f) ./ getproperty(flux_solmin, f)) for f in (:nue, :numu, :nuebar, :numubar))
 
     flatten_R(R3d) = NamedTuple(key => reshape(R3d[key], size(R3d[key], 1), :) for key in keys(R3d))
 
@@ -840,6 +839,7 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     @reset params_nominal.θ₂₃ = asin(sqrt(0.45))
     @reset params_nominal.θ₁₃ = asin(sqrt(0.022))
     @reset params_nominal.δCP = 4.5379
+    params_nominal = merge(params_nominal, (; sk_solar_activity = 0.44))  # solar-max fraction of the released MC: live-time average over SK phases (Wester thesis, Table 4.1)
     ref_layers = ref.earth_layers.compute_layers()
     ref_assets = (; R, flux_nominal = ref_flux, flux_solar_ratio, nominal_layers = ref_layers,
                   loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
@@ -916,7 +916,7 @@ function get_params()
         # Energy-banded normalisations (< 1 GeV, > 1 GeV)
         sk_low_norm = 0.0,
         sk_high_norm = 0.0,
-        sk_solar_activity = 0.0,
+        sk_solar_activity = 0.44,  # solar-max fraction of the released MC: live-time average over SK phases (Wester thesis, Table 4.1)
         )
 end
 
