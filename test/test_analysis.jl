@@ -559,6 +559,12 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
 
         # mesh is the full Cartesian product
         @test size(mesh) == (3, 4)
+
+        # explicit grid values
+        _, values_x, mesh_x = Newtrinos._generate_grid(OrderedDict(:a => [0.1, 0.5], :b => 3), priors)
+        @test values_x[1] == [0.1, 0.5]
+        @test values_x[2] ≈ [-1.0, 0.0, 1.0]
+        @test size(mesh_x) == (2, 3)
         @test length(mesh) == 12
 
         # each mesh element is a tuple of one value per scanned variable
@@ -729,6 +735,31 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
             end 
         end
 
+        @testset "profile with path seeding" begin
+            # b and c follow a along a curved valley: the profile path is not a straight line
+            fwd(a, b, c) = MvNormal([a, b - 0.5 * a^2, c - b, 0.1 * b], I(4))
+            likelihood = likelihoodof(splat(fwd), [0.3, 0.0, 0.0, 0.0])
+            priors = (a = Uniform(-2.0, 2.0), b = Uniform(-5.0, 5.0), c = Uniform(-5.0, 5.0))
+            bf = Newtrinos.find_mle(likelihood, distprod(; priors...), (a = 0.0, b = 0.0, c = 0.0))[3]
+            grid = [-1.5, -0.8, 0.0, 0.25, 0.7, 1.2, 1.8]
+            path = Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path)
+            indep = Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf)
+            @test path.axes.a == grid
+            @test path.meta["seeding"] === :path
+            @test path.values.a == grid
+            @test isapprox(path.values.log_posterior, indep.values.log_posterior; atol = 1e-4)
+            @test isapprox(path.values.b, 0.5 .* grid .^ 2 ./ 1.01; atol = 1e-3)   # b̂(a) = a²/2 / (1 + 0.1²)
+            mktempdir() do cache_dir                                                # resumable through the cache
+                Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path, cache_dir = cache_dir)
+                @test length(readdir(cache_dir)) == length(grid)
+                Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path, cache_dir = cache_dir)
+                @test length(readdir(cache_dir)) == length(grid)
+            end
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3, :b => 3), bf; seeding = :path)
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :path, starts = [(;), (b = 1.0,)])
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :nonsense)
+        end
+
         @testset "profile fallback to scan" begin
             #fallback if all non-scanned priors are numbers, here: prior(a) = 0.0
             fwd(a, b) = MvNormal([a, b], I(2))
@@ -834,4 +865,40 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
         end
     end
 
+    @testset "posterior_hessian" begin
+        # Gaussian likelihood and priors: H = −(JᵀJ + prior precisions), exact for central differences
+        fwd(a, b) = MvNormal([a + b, a - b, 2b], I(3))
+        likelihood = likelihoodof(splat(fwd), [0.4, -0.2, 0.1])
+        priors = (a = Normal(0.0, 2.0), b = Normal(0.5, 1.0))
+        x = (a = 0.3, b = -0.1)
+        h = Newtrinos.posterior_hessian(likelihood, priors, x)
+        H = -([2.0 0.0; 0.0 6.0] .+ [1/4 0.0; 0.0 1.0])
+        @test h.names == ["a", "b"]
+        @test h.H ≈ H rtol = 1e-6
+        @test h.H_prior ≈ -[1/4 0.0; 0.0 1.0] rtol = 1e-6
+        @test h.cov ≈ inv(-H) rtol = 1e-6
+        @test all(h.asymmetry .< 1e-6)
+        @test !any(h.at_bound)
+        g = ForwardDiff.gradient(v -> logdensityof(likelihood, (a = v[1], b = v[2])) + logpdf(priors.a, v[1]) + logpdf(priors.b, v[2]), [0.3, -0.1])
+        @test h.gradient ≈ g
+
+        # vector parameter, a parameter on a prior bound (one-sided difference), `only`, and the checkpoint
+        fwd2(a, v) = MvNormal([a + v[1], v[2] - a], I(2))
+        lik2 = likelihoodof(splat(fwd2), [1.0, 0.0])
+        pri2 = (a = Uniform(0.0, 1.0), v = MvNormal([0.0, 0.0], [1.0 0.5; 0.5 1.0]))
+        x2 = (a = 0.0, v = [0.2, 0.1])
+        h2 = Newtrinos.posterior_hessian(lik2, pri2, x2)
+        @test h2.names == ["a", "v[1]", "v[2]"]
+        @test h2.at_bound == [true, false, false]
+        @test h2.H ≈ -([2.0 1.0 -1.0; 1.0 1.0 0.0; -1.0 0.0 1.0] .+ [0.0 0.0 0.0; 0.0 inv([1.0 0.5; 0.5 1.0])[1, :]'; 0.0 inv([1.0 0.5; 0.5 1.0])[2, :]']) rtol = 1e-5
+        @test all(isfinite, h2.cov[2:3, 2:3]) && all(isnan, h2.cov[1, :])
+        mktempdir() do dir
+            f = joinpath(dir, "h.jld2")
+            ho = Newtrinos.posterior_hessian(lik2, pri2, x2; only = [:v], checkpoint = f)
+            @test all(isnan, ho.H_like[:, 1]) && all(isfinite, ho.H_like[:, 2:3])
+            @test isfile(f)
+            hr = Newtrinos.posterior_hessian(lik2, pri2, x2; checkpoint = f)   # resumes: computes column a only
+            @test hr.H ≈ h2.H
+        end
+    end
 end

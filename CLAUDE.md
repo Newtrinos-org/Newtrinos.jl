@@ -56,8 +56,13 @@ Experiment groups and their physics requirements:
 Inference tools treating experiments as black boxes.
 
 - **`analysis_tools.jl`** — `NewtrinosResult` type, `find_mle`, `profile`, `scan`, `generate_likelihood`, `get_params`/`get_priors`, `condition`, `generate_asimov_data`, `Wrapper` for parameter aliasing.
+  - `profile(...; seeding = :path)` (one variable): fits outward from the start value, each point started from the better of the previous point's MLE and the linear extrapolation of the last two (the down branch continues the path through the start), for expensive likelihoods; `:independent` (default) seeds every point from `params`. Grids are sizes (prior quantiles) or explicit value vectors.
+  - `posterior_hessian(likelihood, priors, params; eps, only, checkpoint)`: Hessian of the log posterior by central differences of gradients (one-sided at prior bounds), checkpointed; Laplace covariance when −H is positive definite.
+- **`reverse_likelihood.jl`** — `reverse_likelihood(experiments, params; mixed, par, release_memory)`, implemented in the package extension `ext/NewtrinosMooncakeExt.jl` (load Mooncake): per-experiment reverse-mode gradients (Mooncake rules built once at `params`), handed to ForwardDiff-based optimizers through the likelihood; `mixed` experiments differentiate Earth-crossing oscillations in forward mode inside the rule (memory). Several times faster than ForwardDiff for the global fit.
 - **`molewhacker.jl`** — Adaptive importance sampling (`whack_a_mole`, `whack_many_moles`).
 - **`cli_common.jl`** — Shared `configure_experiments()` for CLI scripts.
+
+**Fits** (`fits/`): global fits as a module plus drivers with their own environment (`fits/global_fit_v1/`: `global_fit_v1.jl` defines `GlobalFitV1.setup`; `run_fit.jl`, `run_profiles.jl`, `run_hessian.jl`, `plot_profile.jl`; `julia --project=fits/global_fit_v1 ...`). Results are reported in the log posterior; profile Δχ² includes the scanned parameter's prior offset.
 
 ## Key Patterns
 
