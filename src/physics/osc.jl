@@ -1425,7 +1425,7 @@ function propagate(U, h, E, L, propagation::Decoherent)
     p
 end
 
-function propagate(U, h, E, paths::VectorOfVectors{Path}, layers::StructVector{Layer}, propagation::PropagationModel, interaction::Vacuum, anti::Bool)
+function propagate(U, h, E, paths::VectorOfVectors{Path}, layers::StructVector{Layer}, propagation::PropagationModel, interaction::Vacuum, anti::Bool, eigen_method::EigenMethod=DefaultEigen())
     L = [sum(segment.length for segment in path) for path in paths]
     propagate(U, h, E, L, propagation)
 end
