@@ -8,16 +8,19 @@ import JLD2
 function load_profile(f)
     d = JLD2.load(f)
     x, lp = d["grid"], d["log_posterior"]
+    xb = d["bestfit_value"]
+    # Δm²₃₁ is negative in IO: plot |Δm²₃₁| so both orderings share the axis
+    d["param"] == "Δm²₃₁" && (x = abs.(x); xb = abs(xb))
     best = d["bestfit_log_posterior"]
     dchi2 = 2 .* (best .- lp .- d["prior_offset"])
     # the best fit itself: the profile's minimum, at the parameter's best-fit value
-    (; k = Symbol(d["param"]), kind = d["kind"], x, dchi2, xb = d["bestfit_value"], best)
+    (; k = Symbol(d["param"]), kind = d["kind"], x, dchi2, xb, best)
 end
 
 no, io = load_profile(ARGS[1]), load_profile(ARGS[2])
 @assert no.k == io.k
 out = ARGS[3]
-lbl = no.kind == "sin2" ? "sin²" * string(no.k) : string(no.k)
+lbl = no.kind == "sin2" ? "sin²" * string(no.k) : no.k === :Δm²₃₁ ? "|Δm²₃₁|" : string(no.k)
 glob = max(no.best, io.best)
 colors = (NO = "#257de0", IO = "#f47230")
 names = (NO = "Normal ordering", IO = "Inverted ordering")

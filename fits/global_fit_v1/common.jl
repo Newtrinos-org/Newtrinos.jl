@@ -14,6 +14,16 @@ logmsg(s) = (println(Dates.format(now(), "HH:MM:SS "), s); flush(stdout))
 setup_fit(ord) = (e = opt("exps", ""); isempty(e) ? GlobalFitV1.setup(ordering = ord) :
                   GlobalFitV1.setup(ordering = ord, experiments = Tuple(Symbol.(split(e, ",")))))
 
+"""`--fix=θ₁₂,Δm²₂₁`: those parameters held at their values in `p` (a number as prior is fixed in the fits), e.g. the
+solar parameters in the accelerator or atmospheric groups, which do not constrain them: free, they run to their prior
+bounds and shift Δm²₃₁ (the data measure an effective Δm² that depends on them)."""
+function fix_priors(g, p)
+    f = Symbol.(split(opt("fix", ""), ",", keepempty = false))
+    isempty(f) && return g
+    logmsg("fixed: " * join(["$k = $(p[k])" for k in f], ", "))
+    merge(g, (; priors = merge(g.priors, NamedTuple(k => p[k] for k in f))))
+end
+
 "Parameters of a result file (`result.jld2` of run_fit.jl, or a `seed.jld2`) in place of those of `p`."
 function load_params(file, p)
     d = JLD2.load(file)

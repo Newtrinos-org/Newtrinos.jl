@@ -1,6 +1,6 @@
 # Global fit v1: seed, then find_mle until converged (rounds until the gain is < 0.01).
 #   julia -t 24 --project=fits/global_fit_v1 fits/global_fit_v1/run_fit.jl <NO|IO> <outdir> [--seed=<result.jld2>]
-#         [--ad=forward|mooncake] [--s23=<x>] [--dry]
+#         [--ad=forward|mooncake] [--s23=<x>] [--fix=θ₁₂,Δm²₂₁] [--exps=...] [--dry]
 # Default seed: experiments' own parameters from their bestfit.toml (get_params(start = :best_fit)); shared physics
 # parameters as the plain average over all bestfit.toml files that contain them; oscillation parameters at the
 # ordering's start (GlobalFitV1.osc_start).
@@ -9,6 +9,7 @@
 # --ad=mooncake: gradients by reverse mode per experiment (Newtrinos.reverse_likelihood), handed to BAT's ForwardDiff
 #   through the likelihood; several times faster for the full fit.
 # --s23=<x>: start at sin²θ₂₃ = x (after --seed).
+# --fix=θ₁₂,Δm²₂₁: hold those at their seed values (fix_priors in common.jl), e.g. the solar parameters in groups without them.
 # --dry: build the seed, report, and stop.
 include(joinpath(@__DIR__, "common.jl"))
 using TOML
@@ -66,6 +67,7 @@ if !isempty(S23)
     seed = merge(seed, (θ₂₃ = asin(sqrt(parse(Float64, S23))),))
     logmsg("θ₂₃ start: sin²θ₂₃ = $S23")
 end
+g = fix_priors(g, seed)
 
 prior = distprod(; g.priors...)
 DRY || ((LIKE, ADSEL) = fit_likelihood(g, seed, AD))

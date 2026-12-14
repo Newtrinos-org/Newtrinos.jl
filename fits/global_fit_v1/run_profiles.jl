@@ -3,7 +3,8 @@
 # `Newtrinos.profile(...; seeding = :path)` from the ordering's best fit: outward from the best fit, every point started
 # from the linear extrapolation of the previous ones.
 #   julia -t 24 --project=fits/global_fit_v1 fits/global_fit_v1/run_profiles.jl <NO|IO> <outdir> --seed=<result.jld2>
-#         [--ad=mooncake|forward] [--only=θ₁₂,δCP] [--grids=θ₁₂:0.2:0.45:11,...] [--exps=t2k,nova]
+#         [--ad=mooncake|forward] [--only=θ₁₂,δCP] [--grids=θ₁₂:0.2:0.45:11,...] [--extend=θ₁₃:3,Δm²₃₁:3:6]
+#         [--fix=θ₁₂,Δm²₂₁] [--exps=t2k,nova]
 # --seed: the ordering's best fit (result.jld2 of run_fit.jl). Per scan, <outdir>/<param>/: the fits (cache files: a
 # rerun skips the finished points) and profile.jld2 with `param`, `kind`, `grid` (in the scanned quantity: sin²θ for
 # the angles), `bestfit_value` (same quantity),
@@ -30,12 +31,21 @@ for g in split(opt("grids", ""), ",", keepempty = false)
     i === nothing && error("--grids: unknown parameter $k")
     SCANS[i] = (SCANS[i][1], SCANS[i][2], collect(LinRange(parse(Float64, lo), parse(Float64, hi), parse(Int, n))))
 end
+# --extend=θ₁₃:3,Δm²₃₁:3:6 adds points with the grid's step below and above it (n, or n_below:n_above). The grid's
+# own values stay bit-identical, so a rerun into the same <outdir> takes them from the cache: only the new points are fitted.
+for e in split(opt("extend", ""), ",", keepempty = false)
+    f = split(e, ":"); i = findfirst(s -> string(s[1]) == f[1], SCANS)
+    i === nothing && error("--extend: unknown parameter $(f[1])")
+    lo, hi = parse(Int, f[2]), parse(Int, f[end]); gr = SCANS[i][3]; st = gr[2] - gr[1]
+    SCANS[i] = (SCANS[i][1], SCANS[i][2], vcat(gr[1] .- st .* (lo:-1:1), gr, gr[end] .+ st .* (1:hi)))
+end
 pval(kind, x) = kind === :sin2 ? asin(sqrt(x)) : x
 mkpath(OUT)
 logmsg("profiles, ordering $ORD, seed $SEED, AD $AD, threads $(Threads.nthreads())")
 
 g = setup_fit(ORD)
 seed = load_params(SEED, g.params)
+g = fix_priors(g, seed)
 prior = distprod(; g.priors...)
 lp0 = logdensityof(g.likelihood, seed) + logdensityof(prior, seed)
 logmsg(@sprintf("best fit: log posterior %.4f", lp0))

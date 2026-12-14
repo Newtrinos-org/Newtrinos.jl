@@ -1,5 +1,6 @@
 # Environment of the global-fit drivers: julia --project=fits/global_fit_v1 (Pkg.instantiate() once)
 [deps]
+Accessors = "7d9f7c33-5ae7-4f3b-8dc6-eff91059b697"
 BAT = "c0cd4b16-88b7-57fa-983b-ab80aecada7e"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 DensityInterface = "b429d917-457f-4dbc-8f4c-0cc954292b1d"
