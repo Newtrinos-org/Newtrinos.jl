@@ -4,7 +4,7 @@ import ..Newtrinos
 using DelimitedFiles
 
 """
-KM3NeT/ORCA6-18 (preliminary; C. Sironneau, NOW 2026, slide 23) as a χ² term built from the published 1D profiles of
+KM3NeT/ORCA6-18 (preliminary; C. Sironneau, talk at NOW 2026, slide 23; source in README.md) as a χ² term built from the published 1D profiles of
 −2ΔlnL in sin²θ₂₃ and |Δm²₃₁| per ordering, digitised from the slide (raster image): χ² = χ²(sin²θ₂₃) + χ²(|Δm²₃₁|),
 i.e. the correlation between the two is ignored (each profile is already minimised over the other). Other oscillation
 and all nuisance parameters are profiled inside; replaces `orca` (ORCA6 433 kt·yr, overlapping data), never added to it.

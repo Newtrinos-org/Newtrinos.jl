@@ -1,4 +1,5 @@
 # KM3NeT/ORCA6-18 (preliminary, NOW 2026, C. Sironneau, slide 23): NO profile of -2ΔlnL vs sin²θ23,
+# slides: https://agenda.infn.it/event/50058/contributions/299886/attachments/154098/236734/Atmospheric%20oscillations%20KM3NeT%20-%20NOW-1.pdf
 # digitised by hand (P. Eller); shifted to this ordering's own minimum (on the slide 0.194, relative to the IO best fit)
 0.3495 4.8288
 0.3609 3.2763
