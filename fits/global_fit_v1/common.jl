@@ -47,7 +47,9 @@ experiment; rules built at `params`, ~25 min for all experiments; ENV MOONCAKE_P
 """
 function fit_likelihood(g, params, ad)
     ad === :forward && return g.likelihood, N.AutoPolyesterForwardDiff()
-    t = @elapsed L = N.reverse_likelihood(g.experiments, params; mixed = MIXED, release_memory = true,
+    # tabulated χ² maps: cheap, and Mooncake cannot differentiate their interpolation (TwicePrecision ranges); ForwardDiff
+    mc = Tuple(n for n in keys(g.experiments) if !(n in GlobalFitV1.MAPS))
+    t = @elapsed L = N.reverse_likelihood(g.experiments, params; mixed = MIXED, mooncake = mc, release_memory = true,
                                           par = parse(Int, get(ENV, "MOONCAKE_PAR", "3")))
     logmsg(@sprintf("Mooncake rules for %d experiments: %.1f min", length(g.experiments), t / 60))
     L, N.AutoForwardDiff()

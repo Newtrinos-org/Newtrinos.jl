@@ -35,6 +35,9 @@ const REACTOR = (:juno, :tao, :dayabay, :kamland)
 # the same data). Radiochemical: Homestake, GALLEX/GNO, SAGE.
 const SOLAR = (:sk_solar, :sno, :borexino_ph1_spectrum, :borexino_ph2_spectrum, :borexino_ph3, :chlorine, :gallex_gno, :sage)
 const ALL = (LBL..., ATM..., REACTOR..., SOLAR...)
+# Alternatives, not in ALL: published χ² maps replacing a sample (DeepCore 9.3-yr CNN maps instead of deepcore_8y,
+# ORCA6-18 profiles instead of orca); differentiated by ForwardDiff in reverse-mode fits (common.jl).
+const MAPS = (:deepcore_cnn_9yr, :orca6_18_profiles)
 
 default_keystone_file() = get(ENV, "KEYSTONE_FILE", joinpath(pkgdir(N), "src/physics/xsec_data/global_model_light_13_gen.h5"))
 
@@ -87,7 +90,7 @@ experiments, to test what the cross sections shared with the atmospheric experim
 """
 function setup(; experiments = ALL, ordering::Symbol = :NO, keystone_file = default_keystone_file(), separate_xsec = ())
     ordering in (:NO, :IO) || throw(ArgumentError("ordering must be :NO or :IO"))
-    unknown = setdiff(experiments, ALL)
+    unknown = setdiff(experiments, ALL, MAPS)
     isempty(unknown) || throw(ArgumentError("not in the global fit: $unknown"))
     shared = shared_physics(; keystone_file)
     exps = NamedTuple{Tuple(experiments)}(map(n -> getproperty(N, n).configure(physics(n, shared)), Tuple(experiments)))
