@@ -89,4 +89,5 @@ include("experiments/juno/tao_31days/tao.jl")
 include("experiments/juno/tao_31days/tao_leakage.jl")
 include("experiments/gerda/gerda.jl")
 include("experiments/katrin/katrin.jl")
+include("experiments/cosmology/cosmology.jl")
 end
