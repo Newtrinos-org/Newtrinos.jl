@@ -10,9 +10,13 @@ include(joinpath(@__DIR__, "global_fit_v1.jl"))
 opt(name, default) = (a = filter(startswith("--$name="), ARGS); isempty(a) ? default : split(a[end], "=", limit = 2)[2])
 logmsg(s) = (println(Dates.format(now(), "HH:MM:SS "), s); flush(stdout))
 
-"The global fit for ordering `ord`; `--exps=a,b` (tests): only those experiments."
-setup_fit(ord) = (e = opt("exps", ""); isempty(e) ? GlobalFitV1.setup(ordering = ord) :
-                  GlobalFitV1.setup(ordering = ord, experiments = Tuple(Symbol.(split(e, ",")))))
+"""The global fit for ordering `ord`; `--exps=a,b`: only those experiments; `--separate-xsec=t2k,nova,minos`: those
+experiments with their own copy of the cross-section parameters (GlobalFitV1.setup)."""
+function setup_fit(ord)
+    e = opt("exps", ""); sx = Tuple(Symbol.(split(opt("separate-xsec", ""), ",", keepempty = false)))
+    exps = isempty(e) ? GlobalFitV1.ALL : Tuple(Symbol.(split(e, ",")))
+    GlobalFitV1.setup(ordering = ord, experiments = exps, separate_xsec = sx)
+end
 
 """`--fix=θ₁₂,Δm²₂₁`: those parameters held at their values in `p` (a number as prior is fixed in the fits), e.g. the
 solar parameters in the accelerator or atmospheric groups, which do not constrain them: free, they run to their prior

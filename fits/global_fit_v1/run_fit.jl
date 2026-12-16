@@ -1,6 +1,6 @@
 # Global fit v1: seed, then find_mle until converged (rounds until the gain is < 0.01).
 #   julia -t 24 --project=fits/global_fit_v1 fits/global_fit_v1/run_fit.jl <NO|IO> <outdir> [--seed=<result.jld2>]
-#         [--ad=forward|mooncake] [--s23=<x>] [--fix=θ₁₂,Δm²₂₁] [--exps=...] [--dry]
+#         [--ad=forward|mooncake] [--s23=<x>] [--fix=θ₁₂,Δm²₂₁] [--exps=...] [--separate-xsec=t2k,nova,minos] [--dry]
 # Default seed: experiments' own parameters from their bestfit.toml (get_params(start = :best_fit)); shared physics
 # parameters as the plain average over all bestfit.toml files that contain them; oscillation parameters at the
 # ordering's start (GlobalFitV1.osc_start).

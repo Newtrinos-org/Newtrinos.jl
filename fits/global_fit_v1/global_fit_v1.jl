@@ -80,14 +80,21 @@ function physics(name, shared)
 end
 
 """
-    setup(; experiments = ALL, ordering = :NO, keystone_file) -> (; experiments, params, priors, likelihood)
+    setup(; experiments = ALL, ordering = :NO, keystone_file, separate_xsec = ()) -> (; experiments, params, priors, likelihood)
+
+`separate_xsec`: experiments whose cross-section parameters are their own copy, prefixed `sep_` (e.g. the accelerator
+experiments, to test what the cross sections shared with the atmospheric experiments contribute); same model and priors.
 """
-function setup(; experiments = ALL, ordering::Symbol = :NO, keystone_file = default_keystone_file())
+function setup(; experiments = ALL, ordering::Symbol = :NO, keystone_file = default_keystone_file(), separate_xsec = ())
     ordering in (:NO, :IO) || throw(ArgumentError("ordering must be :NO or :IO"))
     unknown = setdiff(experiments, ALL)
     isempty(unknown) || throw(ArgumentError("not in the global fit: $unknown"))
     shared = shared_physics(; keystone_file)
     exps = NamedTuple{Tuple(experiments)}(map(n -> getproperty(N, n).configure(physics(n, shared)), Tuple(experiments)))
+    if !isempty(separate_xsec)
+        alias = Dict(k => Symbol("sep_", k) for k in keys(N.get_params(shared.xsec)))
+        exps = NamedTuple{keys(exps)}(map((n, x) -> n in separate_xsec ? N.Wrapper(x, alias) : x, keys(exps), values(exps)))
+    end
     pr = N.get_priors(exps)
     p = N.get_params(exps; start = :best_fit)
     osc_keys = filter(in(keys(pr)), keys(osc_priors(ordering)))
