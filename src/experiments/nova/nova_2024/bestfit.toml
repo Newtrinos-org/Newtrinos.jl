@@ -1,26 +1,37 @@
-# written by src/utils/generate_bestfit.jl: best fit of `nova` alone in its default setup; [params] are read by
+# written by scripts/generate_bestfit.jl: best fit of `nova` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
-date = "2026-12-07"
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
 experiment = "nova"
-log_likelihood = -326.62371037648563
-log_posterior = -282.6458732624356
-newtrinos_commit = "fc16d79"
+log_likelihood = -326.6955899170013
+log_posterior = -294.33137573085355
+newtrinos_commit = "47c1cc5"
 ordering = "NO"
+oscillation_fixed = ["θ₁₂", "Δm²₂₁"]
 
     [meta.oscillation]
-    "Δm²₂₁" = 8.999958584878271e-5
-    "Δm²₃₁" = 0.0025125379443765848
-    "δCP" = 2.8353018948345077
-    "θ₁₂" = 0.7853981633973781
-    "θ₁₃" = 0.1479433764880761
-    "θ₂₃" = 0.8389543739263512
+    "Δm²₂₁" = 7.49e-5
+    "Δm²₃₁" = 0.0025146742611474654
+    "δCP" = 2.7668347312616643
+    "θ₁₂" = 0.5872523687443223
+    "θ₁₃" = 0.14696559861967667
+    "θ₂₃" = 0.8387602516024091
 
 [params]
-nova_hadronic_energy_scale = 1.0047349143662077
-nova_muon_energy_scale = 0.9998061336885049
-nova_nue_bkg_norm = 0.9586060276730747
-nova_nue_signal_norm = 0.9994151521336628
-nova_numu_norm = 0.9829943491052686
-nova_rhc_hadronic_energy_scale = 1.0002822783293344
-nova_rhc_norm = 1.0074387079012348
+nova_hadronic_energy_scale = 1.0051935499020133
+nova_muon_energy_scale = 0.9997855609875896
+nova_nue_bkg_norm = 0.9590219198107292
+nova_nue_signal_norm = 0.9995143692984706
+nova_numu_norm = 0.9826046835124427
+nova_rhc_hadronic_energy_scale = 1.0002704140290952
+nova_rhc_norm = 1.0075535993448057
+xsec_nue_numu_ratio_nu = 0.9983714592045124
+xsec_nue_numu_ratio_nubar = 1.0001391065283243
+"Δm²₂₁" = 7.49e-5
+"Δm²₃₁" = 0.0025146742611474654
+"δCP" = 2.7668347312616643
+"θ₁₂" = 0.5872523687443223
+"θ₁₃" = 0.14696559861967667
+"θ₂₃" = 0.8387602516024091

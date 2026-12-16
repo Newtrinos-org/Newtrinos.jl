@@ -14,6 +14,7 @@ using SpecialFunctions: besseli
 using JLD2
 using Optim
 using ..Newtrinos
+import ForwardDiff
 
 @kwdef struct SuperKAtm <: Newtrinos.Experiment
     physics::NamedTuple
@@ -488,6 +489,23 @@ function contract_R(R_flat, weighted_flux)
     R_flat * vec(weighted_flux)
 end
 
+# With dual numbers (ForwardDiff) `R_flat * w` falls back to a generic matrix-vector product, half of Super-K's
+# gradient time: lay out values and partials as the columns of a Float64 matrix and use one BLAS product instead
+# (equal up to the summation order, ~1e-16 relative)
+function contract_R(R_flat::Matrix{Float64}, weighted_flux::AbstractArray{ForwardDiff.Dual{T, Float64, K}}) where {T, K}
+    w = vec(weighted_flux)
+    D = Matrix{Float64}(undef, length(w), K + 1)
+    @inbounds for (i, x) in enumerate(w)
+        D[i, 1] = ForwardDiff.value(x)
+        p = ForwardDiff.partials(x)
+        for j in 1:K
+            D[i, j + 1] = p[j]
+        end
+    end
+    Y = R_flat * D
+    [ForwardDiff.Dual{T}(Y[b, 1], ForwardDiff.Partials(ntuple(j -> Y[b, j + 1], Val(K)))) for b in axes(Y, 1)]
+end
+
 function make_gaussian_kernel_matrix(n, sigma_bins)
     # Precompute a banded Gaussian convolution matrix for 1D smoothing.
     # K[i,j] = normalized Gaussian weight from bin j contributing to bin i.
@@ -578,8 +596,9 @@ function calc_weights(params, assets, physics)
     E = 10. .^midpoints(assets.loge_grid)
     logE = midpoints(assets.loge_grid)
 
-    layers = haskey(params, :electron_density_scale) ? Newtrinos.earth_layers.scale_densities(assets.nominal_layers, params.electron_density_scale) : assets.nominal_layers
-    paths = physics.earth_layers.compute_paths(assets.cz_midpoints, layers)
+    # density parameters of the Earth model applied to the nominal layers; the paths (geometry) are precomputed
+    layers = physics.earth_layers.apply_density(assets.nominal_layers, params)
+    paths = assets.paths
 
     p = physics.osc.osc_prob(E, paths, layers, params)
     p_anti = physics.osc.osc_prob(E, paths, layers, params; anti=true)
@@ -842,7 +861,7 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     params_nominal = merge(params_nominal, (; sk_solar_activity = 0.44))  # solar-max fraction of the released MC: live-time average over SK phases (Wester thesis, Table 4.1)
     ref_layers = ref.earth_layers.compute_layers()
     ref_assets = (; R, flux_nominal = ref_flux, flux_solar_ratio, nominal_layers = ref_layers,
-                  loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
+                  paths = ref.earth_layers.compute_paths(cz_midpoints, ref_layers), loge_grid, cz_grid, cz_midpoints, xsec = ref_xsec)
     nominal_weights = calc_weights(params_nominal, ref_assets, ref)
 
     # Build energy groups for reco bin overlap energy scale method
@@ -864,7 +883,7 @@ function get_assets(physics; datadir = @__DIR__, analysis_mask = :default)
     masks = (; masks..., sk_i_iii_updown, sk_iv_v_updown)
 
 
-    return (; MC, R, flux_nominal, flux_solar_ratio, nominal_layers, loge_grid, cz_grid, cz_midpoints, xsec, nominal_weights, observed, bininfo, masks,
+    return (; MC, R, flux_nominal, flux_solar_ratio, nominal_layers, paths, loge_grid, cz_grid, cz_midpoints, xsec, nominal_weights, observed, bininfo, masks,
               energy_groups_sk_i_iii, energy_groups_sk_iv_v, analysis_mask)
 
 end

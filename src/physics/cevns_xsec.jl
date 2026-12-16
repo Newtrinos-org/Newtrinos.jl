@@ -25,10 +25,12 @@ atomic nuclei. Two cross-section models are available (`xsec_model` in [`configu
 - `diff_xsec::Function`: closure returning the differential cross section. See
   [`get_diff_xsec`](@ref) for the call signature.
 """
-@kwdef struct CevnsXsec <: Newtrinos.Physics
-    params::NamedTuple
-    priors::NamedTuple
-    diff_xsec::Function
+@kwdef struct CevnsXsec{Tparams<:NamedTuple, Tpriors<:NamedTuple, Tdiff_xsec<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    params::Tparams
+    priors::Tpriors
+    diff_xsec::Tdiff_xsec
 end
 
 const gf=1.1663787e-11

@@ -321,7 +321,11 @@ function survival_probabilities(osc, E_nu_GeV, baselines_km, layers, params)
                    oc.propagation isa Newtrinos.osc.Basic && oc.states isa Newtrinos.osc.All
     matter_osc = oc.flavour isa Newtrinos.osc.ThreeFlavour && oc.interaction isa Newtrinos.osc.SI &&
                  oc.propagation isa Newtrinos.osc.Basic && oc.states isa Newtrinos.osc.All
-    matter_osc && return [osc.osc_prob(E_nu_GeV, VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(L, 1)]]), layers, params, anti = true)[:, 1, 1, 1] for L in baselines_km]
+    # one call with all baselines as paths: the matter eigensystems depend on the energy only, not on L
+    if matter_osc
+        P = osc.osc_prob(E_nu_GeV, VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(L, 1)] for L in baselines_km]), layers, params, anti = true)
+        return [P[:, j, 1, 1] for j in eachindex(baselines_km)]
+    end
     standard_osc || return [osc.osc_prob(E_nu_GeV, [L], params, anti = true)[:, 1, 1, 1] for L in baselines_km]
     [nue_survival(E_nu_GeV, L, params) for L in baselines_km]
 end

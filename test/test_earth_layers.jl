@@ -20,6 +20,15 @@ using Distributions
         @test haskey(el.priors, :electron_density_scale)
         @test Distributions.insupport(el.priors.electron_density_scale, el.params.electron_density_scale)
 
+        # apply_density: the scale for VariableDensity, the identity for PREM
+        layers = el.compute_layers()
+        scaled = el.apply_density(layers, (electron_density_scale = 1.1,))
+        @test scaled.p_density ≈ 1.1 .* layers.p_density
+        @test scaled.p_density .+ scaled.n_density ≈ layers.p_density .+ layers.n_density
+        @test el.apply_density(layers, el.params).p_density == layers.p_density
+        prem = Newtrinos.earth_layers.configure()
+        @test prem.apply_density(layers, (electron_density_scale = 1.1,)) === layers
+
         # compute_layers/compute_paths are unaffected by VariableDensity itself (delegate
         # to the wrapped PREM profile) — the scale is applied separately, see scale_densities
         el_prem = Newtrinos.earth_layers.configure(Newtrinos.earth_layers.PREM())

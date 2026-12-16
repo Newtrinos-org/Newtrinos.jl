@@ -259,7 +259,7 @@ end
 
 Best-fit values of the experiment's own parameters in its default setup, read from `bestfit.toml` next to the module
 defining the experiment type (see [`module_dir`](@ref)); empty if there is no such file. The files are written by
-`src/utils/generate_bestfit.jl`.
+`scripts/generate_bestfit.jl`.
 """
 function stored_best_fit(x::Newtrinos.Experiment)
     m = parentmodule(typeof(x))
@@ -413,8 +413,67 @@ NamedTuple returns a joint product distribution over all experiments.
 A callable `params -> joint_distribution`.
 """
 function get_fwd_model(experiments::NamedTuple)
-    fwd_models = NamedTuple{keys(experiments)}(e.forward_model for e in experiments)
+    fwd_models = NamedTuple{keys(experiments)}(sparse_dual_forward_model(e) for e in experiments)
     distprod ∘ ffanout(fwd_models)
+end
+
+# ── Sparse ForwardDiff ──────────────────────────────────────────────────────
+# ForwardDiff evaluates the joint likelihood once per chunk of (by default 12) parameters, with dual numbers on
+# everything. An experiment depends only on its own parameters and those of its physics modules, so in most chunks
+# its partials are all zero: it is then evaluated on the plain values instead, and that result is reused across the
+# chunks of one gradient (same values). Exact: an experiment's partials in a chunk without its parameters are zero.
+
+_has_dual(x::ForwardDiff.Dual) = true
+_has_dual(x::Number) = false
+_has_dual(x::AbstractArray{<:Number}) = eltype(x) <: ForwardDiff.Dual || (!isconcretetype(eltype(x)) && any(_has_dual, x))
+_has_dual(x::AbstractArray) = any(_has_dual, x)
+_has_dual(x::NamedTuple) = any(_has_dual, values(x))
+_has_dual(x) = false
+
+_has_partials(x::ForwardDiff.Dual) = !iszero(ForwardDiff.partials(x))
+_has_partials(x::Number) = false
+_has_partials(x::AbstractArray) = any(_has_partials, x)
+_has_partials(x::NamedTuple) = any(_has_partials, values(x))
+_has_partials(x) = false
+
+# one level of dual numbers stripped (nested duals, e.g. Hessians, keep their inner level)
+_strip_dual(x::ForwardDiff.Dual) = ForwardDiff.value(x)
+_strip_dual(x::Number) = x
+_strip_dual(x::AbstractArray) = _has_dual(x) ? map(_strip_dual, x) : x
+_strip_dual(x::NamedTuple) = map(_strip_dual, x)
+_strip_dual(x) = x
+
+"""
+    sparse_dual_forward_model(experiment) -> Function
+
+The experiment's forward model, evaluated without dual numbers when called inside a ForwardDiff evaluation whose
+partials are all zero in the experiment's parameters (its own and those of its physics modules, `get_params`); that
+result is cached and reused while the parameter values stay the same (the chunks of one gradient). Calls without
+dual numbers (plain evaluation, reverse-mode AD) go to the forward model unchanged.
+
+Exact only if the forward model reads no parameter outside `get_params(x)`. An experiment that declares no parameters
+at all (e.g. a `Chi2Map`, which reads the oscillation parameters through its own mapping functions) is therefore
+always evaluated with dual numbers.
+"""
+function sparse_dual_forward_model(x)
+    fm = x.forward_model
+    deps = Tuple(keys(get_params(x)))
+    isempty(deps) && return fm
+    lock = ReentrantLock()
+    cache = Ref{Any}(nothing)  # (values of the experiment's parameters, plain result)
+    function forward_model(params)
+        _has_dual(params) || return fm(params)
+        own = NamedTuple{deps}(params)
+        _has_partials(own) && return fm(params)
+        v = _strip_dual(own)
+        @lock lock begin
+            c = cache[]
+            !isnothing(c) && isequal(c[1], v) && return c[2]
+        end
+        d = fm(_strip_dual(params))
+        @lock lock cache[] = (v, d)
+        d
+    end
 end
 
 """
@@ -681,7 +740,8 @@ Grid points for each variable are placed at evenly-spaced quantiles of its
 prior distribution. All combinations are formed via `IterTools.product`.
 
 # Arguments
-- `vars_to_scan::OrderedDict{Symbol,Int}`: maps parameter names to grid sizes.
+- `vars_to_scan::OrderedDict`: maps parameter names to grid sizes (points at evenly spaced prior quantiles) or to
+  explicit vectors of grid values.
 - `priors::NamedTuple`: prior distributions used to compute quantiles.
 
 # Returns
@@ -698,9 +758,13 @@ A 3-tuple `(vars, values, mesh)` where:
     # => mesh is a 3x4 grid of evenly spaced points from within the prior range of a and b 
 ```
 """
+# grid of one variable: `n::Integer` points at evenly spaced quantiles of its prior, or the given values
+_grid_values(n::Integer, prior) = quantile(prior, collect(range(0, 1, n)))
+_grid_values(values::AbstractVector, prior) = collect(float.(values))
+
 function _generate_grid(vars_to_scan, priors)
     vars = collect(keys(vars_to_scan))
-    values = [quantile(priors[var], collect(range(0,1,vars_to_scan[var]))) for var in vars]
+    values = [_grid_values(vars_to_scan[var], priors[var]) for var in vars]
     mesh = collect(IterTools.product(values...))
     vars, values, mesh
 end
@@ -716,8 +780,8 @@ Cartesian product. At each grid point, the prior for the scanned variables
 is replaced with a `ConstValueDist` fixing them to the grid values.
 
 # Arguments
-- `vars_to_scan::OrderedDict{Symbol,Int}`: maps each parameter name to the
-  desired number of evenly spaced grid points within the prior range.
+- `vars_to_scan::OrderedDict`: maps each parameter name to the desired number of
+  grid points at evenly spaced prior quantiles, or to a vector of grid values.
 - `priors::NamedTuple`: prior distributions for all parameters.
 
 # Returns
@@ -840,6 +904,60 @@ function _profile(likelihood, scanpoints, params, cache_dir; map_func=nothing, a
     assemble_profile_results(opt_results, size(scanpoints))
 end
 
+# a + f (b − a), field by field (scalars and arrays)
+_lerp(a::NamedTuple, b::NamedTuple, f) = map((u, w) -> u .+ f .* (w .- u), a, b)
+
+# An extrapolated start with every parameter outside its prior's support (e.g. a rate pushed below zero) put back to
+# its value in `fallback`, so one such parameter does not discard the extrapolation of all others.
+function _within_support(prior, q::NamedTuple, fallback::NamedTuple)
+    NamedTuple{keys(q)}(map(keys(q)) do k
+        d = prior[k]
+        d isa ValueShapes.ConstValueDist && return q[k]
+        isfinite(logdensityof(d, q[k])) ? q[k] : fallback[k]
+    end)
+end
+
+"""
+    _profile_path(likelihood, scanpoints, var, grid, params, cache_dir; adsel) -> Vector
+
+Fit the points of a 1-D profile in `var` one after another, outward from the best fit `params` (itself the profile
+point at its own value `params[var]`): first the points above it in increasing order, then those below in decreasing
+order. Each fit starts from the better (in log posterior) of the previous point's result and the linear extrapolation
+of the last two results along the profile path, a finite-difference estimate of dν̂/dx (implicit function theorem). The
+path below the best fit continues the one above it through the best fit. Returns the `(llh, log_posterior, params)`
+results in grid order. Fits that fail (NaN) are kept out of the path.
+"""
+function _profile_path(likelihood, scanpoints, var, grid, params, cache_dir; adsel = AutoPolyesterForwardDiff())
+    x0 = params[var]
+    up = sort(findall(>(x0), grid); by = i -> grid[i])
+    down = sort(findall(<=(x0), grid); by = i -> -grid[i])
+    logpost(x, prior) = (l = logdensityof(likelihood, x) + logdensityof(prior, x); isnan(l) ? -Inf : l)
+    results = Vector{Any}(undef, length(grid))
+    for branch in (up, down)
+        px = [x0]; pp = Any[params]                                     # the path so far, from the best fit
+        if branch === down && !isempty(up) && isfinite(results[up[1]][2])
+            pushfirst!(px, grid[up[1]]); pushfirst!(pp, results[up[1]][3])
+        end
+        for i in branch
+            x = grid[i]
+            set(q) = merge(q, NamedTuple{(var,)}((x,)))
+            starts = Any[("previous", set(pp[end]))]
+            if length(px) >= 2
+                lin = set(_lerp(pp[end-1], pp[end], (x - px[end-1]) / (px[end] - px[end-1])))
+                push!(starts, ("linear", _within_support(scanpoints[i], lin, starts[1][2])))
+            end
+            lps = [logpost(st, scanpoints[i]) for (_, st) in starts]
+            k = argmax(lps)
+            @info "profile $var = $x: start from $(starts[k][1]), log posterior $(lps[k])"
+            results[i] = find_mle_cached(likelihood, scanpoints[i], starts[k][2], cache_dir; adsel = adsel)
+            @info "profile $var = $x: log posterior $(results[i][2]) (gain $(results[i][2] - lps[k]) from the start)"
+            isfinite(results[i][2]) || continue
+            push!(px, x); push!(pp, results[i][3])
+        end
+    end
+    results
+end
+
 """
     profile(likelihood, priors, vars_to_scan, params;
             cache_dir=nothing, map_func=nothing, adsel=...) -> NewtrinosResult
@@ -854,7 +972,7 @@ Also collects meta data of the profile process and attaches it the returned obje
 # Arguments
 - `likelihood`: a likelihood object supporting `DensityInterface.logdensityof`.
 - `priors::NamedTuple`: prior distributions for all parameters.
-- `vars_to_scan::OrderedDict{Symbol,Int}`: parameters to scan and grid sizes.
+- `vars_to_scan::OrderedDict`: parameters to scan and grid sizes or explicit grid values.
 - `params::NamedTuple`: starting values for nuisance parameter optimization.
 - `cache_dir::Union{String,Nothing}`: directory for caching MLE results
   (created if absent). Pass `nothing` to disable (this is the default).
@@ -862,7 +980,13 @@ Also collects meta data of the profile process and attaches it the returned obje
   distributed workers). Defaults to `Threads.@threads`.
 - `adsel`: AD backend for the per-point fits. Defaults to `AutoForwardDiff()` for the threaded
   loop (the threads are busy with scan points, so a threaded AD backend would only contend), and
-  to `AutoPolyesterForwardDiff()` otherwise.
+  to `AutoPolyesterForwardDiff()` otherwise (also for `seeding = :path`).
+- `seeding`: `:independent` (default): every grid point is fitted from `params`, in parallel. `:path` (one scanned
+  parameter; `params` must be the best fit): the points are fitted one after another outward from the best fit, each
+  started from the linear extrapolation of the previous results along the profile (parameters it would push out of
+  their prior's support keep their previous value; see [`_profile_path`](@ref)). Much
+  faster for fits with many nuisance parameters, where a start far from the profile point costs hundreds of gradients.
+  Not with `starts` or `map_func`.
 - `starts`: start-value overrides for multi-start fits, e.g.
   `[(δCP = π/4,), (δCP = 3π/4,), (δCP = 5π/4,), (δCP = 7π/4,)]`: each grid point is fitted from every
   start (merged into `params`) and the fit with the largest log posterior is kept. Needed when a
@@ -872,8 +996,10 @@ Also collects meta data of the profile process and attaches it the returned obje
 A [`NewtrinosResult`](@ref) NewtrinosResult(axes, values, meta) 
 with the scan grid axes, per-point profiling results, and meta data.
 """
-function profile(likelihood, priors, vars_to_scan, params; cache_dir=nothing, map_func=nothing, adsel=_profile_adsel(map_func), starts=[(;)])
+function profile(likelihood, priors, vars_to_scan, params; cache_dir=nothing, map_func=nothing, adsel=nothing, starts=[(;)], seeding=:independent)
     t1 = time()
+    # path seeding fits one point at a time: a threaded AD backend is free to use the threads
+    adsel = something(adsel, seeding === :path ? AutoPolyesterForwardDiff() : _profile_adsel(map_func))
     # check if there is actually any variable to be profiled over, or if they are all just Numbers
     if all([isa(priors[var], Number) for var in setdiff(keys(priors), keys(vars_to_scan))])
         return scan(likelihood, priors, vars_to_scan, params)
@@ -887,9 +1013,18 @@ function profile(likelihood, priors, vars_to_scan, params; cache_dir=nothing, ma
             mkdir(cache_dir)
         end
     end
-    res = _profile(likelihood, scanpoints, params, cache_dir; map_func=map_func, adsel=adsel, starts=starts)
+    if seeding === :path
+        length(vars_to_scan) == 1 || throw(ArgumentError("seeding = :path profiles one parameter"))
+        (starts == [(;)] && isnothing(map_func)) || throw(ArgumentError("seeding = :path takes no starts or map_func"))
+        var = only(keys(vars_to_scan))
+        res = assemble_profile_results(_profile_path(likelihood, scanpoints, var, values[1], params, cache_dir; adsel = adsel), size(scanpoints))
+    elseif seeding === :independent
+        res = _profile(likelihood, scanpoints, params, cache_dir; map_func=map_func, adsel=adsel, starts=starts)
+    else
+        throw(ArgumentError("seeding must be :independent or :path, got $seeding"))
+    end
     t2 = time()
-    meta = Dict("task"=> "profile", "priors"=>priors, "vars_to_scan"=>vars_to_scan, "params"=>params, "starts"=>starts, "exec_time"=>t2-t1, "cache_dir"=>cache_dir)
+    meta = Dict("task"=> "profile", "priors"=>priors, "vars_to_scan"=>vars_to_scan, "params"=>params, "starts"=>starts, "seeding"=>seeding, "exec_time"=>t2-t1, "cache_dir"=>cache_dir)
     add_meta!(meta)
     axes = NamedTuple{tuple(keys(vars_to_scan)...)}(values)
     result = NewtrinosResult(axes=axes, values=res, meta=meta)
@@ -911,7 +1046,7 @@ Also collects meta data of the scan process and attaches it the returned object.
 - `likelihood`: a likelihood object supporting `DensityInterface.logdensityof`.
 - `priors::NamedTuple`: prior distributions used to place grid points at
   quantiles.
-- `vars_to_scan::OrderedDict{Symbol,Int}`: parameters to scan and grid sizes.
+- `vars_to_scan::OrderedDict`: parameters to scan and grid sizes or explicit grid values.
 - `params::NamedTuple`: nominal values; non-scanned parameters are held fixed.
 - `gradient_map::Bool`: default=`false`; if `true`, also evaluates `ForwardDiff.gradient` at
   each grid point and includes per-parameter gradient arrays in the result.
@@ -1031,4 +1166,103 @@ function add_meta!(meta)
         meta["commit_hash"] = missing
         meta["repo_clean"] = missing
     end
+end
+
+# ── Curvature ───────────────────────────────────────────────────────
+
+# flat vector <-> NamedTuple of scalars and arrays, in the order of `p`
+function _flat_layout(p::NamedTuple)
+    i = 1
+    ranges = map(values(p)) do x
+        r = x isa Number ? i : (i:i+length(x)-1)
+        i += length(x)
+        r
+    end
+    NamedTuple{keys(p)}(ranges)
+end
+_unflat(v::AbstractVector, p::NamedTuple, ranges) =
+    NamedTuple{keys(p)}(map((x, r) -> x isa Number ? v[r] : reshape(v[r], size(x)), values(p), values(ranges)))
+_flat(p::NamedTuple) = reduce(vcat, [x isa Number ? [Float64(x)] : Float64.(vec(x)) for x in values(p)])
+_flat_names(p::NamedTuple) = reduce(vcat, [x isa Number ? [string(k)] : ["$k[$j]" for j in eachindex(x)] for (k, x) in pairs(p)])
+
+# standard deviation of each component of a prior (NaN where it has none)
+function _prior_std(d, n)
+    s = try sqrt.(var(d)) catch; fill(NaN, n) end
+    s = s isa Number ? [s] : vec(collect(s))
+    length(s) == n ? Float64.(s) : fill(NaN, n)
+end
+
+"""
+    posterior_hessian(likelihood, priors, params; eps=1e-3, only=nothing, checkpoint=nothing) -> NamedTuple
+
+Hessian of the log posterior at `params` (typically a best fit), in the parameters themselves (all scalars of all
+arrays, flattened in the order of `params`). Columns are central differences of gradients: the likelihood's by
+ForwardDiff (so a likelihood that supplies its own gradients through dual numbers, such as
+[`reverse_likelihood`](@ref), is used as is), the prior's by ForwardDiff. The step of parameter j is
+hⱼ = `eps` · (prior standard deviation), or `eps` · max(|xⱼ|, 10⁻³) without one; at a prior bound the difference is
+one-sided, into the support. 2n gradients for n parameters.
+
+`only`: names of the parameters whose columns are computed (others NaN). `checkpoint`: a JLD2 file written every ten
+columns; a run with the same point and steps resumes from it.
+
+# Returns
+A NamedTuple with `names`, `x` (the point, flat), `h` (steps), `H = H_like + H_prior` (symmetrised over the computed
+columns), `H_like`, `H_prior`, `gradient` (of the log posterior at `x`), `at_bound`, `asymmetry` (per column j,
+maxᵢ |Hᵢⱼ − Hⱼᵢ| / √|HᵢᵢHⱼⱼ| before symmetrising: a check of the steps), and `cov`: the inverse of −H restricted to the
+parameters off their bounds when it is positive definite and all columns were computed, else NaN.
+"""
+function posterior_hessian(likelihood, priors, params; eps = 1e-3, only = nothing, checkpoint = nothing)
+    prior = distprod(; priors...)
+    p = NamedTuple{keys(params)}(map(x -> x isa Number ? Float64(x) : Float64.(x), values(params)))
+    ranges = _flat_layout(p)
+    x0 = _flat(p); n = length(x0); names = _flat_names(p)
+    unflat(v) = _unflat(v, p, ranges)
+    lpri(v) = logdensityof(prior, unflat(v))
+    isfinite(lpri(x0)) || throw(ArgumentError("params outside the prior support"))
+    sd = reduce(vcat, [_prior_std(priors[k], length(p[k])) for k in keys(p)])
+    h = [isfinite(s) && s > 0 ? eps * s : eps * max(abs(x), 1e-3) for (s, x) in zip(sd, x0)]
+    e(j) = h[j] .* (1:n .== j)
+    inside(v) = isfinite(lpri(v))
+    at_bound = [!(inside(x0 .+ e(j)) && inside(x0 .- e(j))) for j in 1:n]
+
+    glike(v) = ForwardDiff.gradient(u -> logdensityof(likelihood, unflat(u)), v)
+    gpri(v) = ForwardDiff.gradient(lpri, v)
+    g0 = glike(x0)
+    cols = isnothing(only) ? collect(1:n) :
+           findall(nm -> any(k -> nm == string(k) || startswith(nm, string(k) * "["), only), names)
+
+    H_like = fill(NaN, n, n); H_prior = fill(NaN, n, n); done = falses(n)
+    if !isnothing(checkpoint) && isfile(checkpoint)
+        c = JLD2.load(checkpoint)
+        if c["x"] == x0 && c["h"] == h
+            H_like .= c["H_like"]; H_prior .= c["H_prior"]; done .= c["done"]
+            @info "posterior_hessian: $(count(done)) columns from $checkpoint"
+        end
+    end
+    todo = filter(j -> !done[j], cols)
+    for (m, j) in enumerate(todo)
+        a, b, w = !at_bound[j] ? (x0 .+ e(j), x0 .- e(j), 2h[j]) :
+                  inside(x0 .+ e(j)) ? (x0 .+ e(j), x0, h[j]) : (x0, x0 .- e(j), h[j])
+        H_like[:, j] .= ((a === x0 ? g0 : glike(a)) .- (b === x0 ? g0 : glike(b))) ./ w
+        H_prior[:, j] .= (gpri(a) .- gpri(b)) ./ w
+        done[j] = true
+        @info "posterior_hessian: column $m/$(length(todo)) ($(names[j]))"
+        !isnothing(checkpoint) && (m % 10 == 0 || m == length(todo)) &&
+            JLD2.jldsave(checkpoint; x = x0, h, H_like, H_prior, done)
+    end
+
+    c = findall(done)
+    H = H_like .+ H_prior
+    asymmetry = fill(NaN, n)
+    for j in c
+        asymmetry[j] = maximum((abs(H[i, j] - H[j, i]) / sqrt(abs(H[i, i] * H[j, j])) for i in c if i != j); init = 0.0)
+    end
+    H[c, c] .= (H[c, c] .+ H[c, c]') ./ 2
+    cov = fill(NaN, n, n)
+    if all(done)
+        fr = findall(.!at_bound)
+        F = Symmetric(-H[fr, fr])
+        isposdef(F) && (cov[fr, fr] .= inv(F))
+    end
+    (; names, x = x0, h, H, H_like, H_prior, gradient = g0 .+ gpri(x0), at_bound, asymmetry, cov)
 end

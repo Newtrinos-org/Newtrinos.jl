@@ -22,6 +22,7 @@ using Test
         include("test_chi2map.jl")
         include("test_analysis.jl")
         include("test_autodiff.jl")
+        include("test_mooncake_ext.jl")
         include("test_regression.jl")
         include("test_cli_common.jl")
         include("test_molewhacker.jl")

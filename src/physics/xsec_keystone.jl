@@ -247,6 +247,25 @@ end
 KeystoneXsec(file::AbstractString; kwargs...) = KeystoneXsec(; file = String(file), kwargs...)
 
 keystone_pc_names(K::Integer) = Tuple(Symbol("keystone_pc$k") for k in 1:K)
+# the principal-component coefficients `pcs` of `params`, of one type known at compile time (a lookup by a run-time
+# symbol, `getproperty(params, pcs[k])`, is not inferred, and every weight evaluation would dispatch at run time)
+_pc_values(params::NamedTuple, ::Val{pcs}) where {pcs} = promote(Tuple(NamedTuple{pcs}(params))...)
+
+# w[i] = (Σ_t coef[i, t] ez[idx[i, t]]) / den[i] (+ 1 if unweighted) in one pass: the same sums in the same order as
+# `sum(view(coef, :, t) .* view(ez, view(idx, :, t)) for t in 1:M) .* inv_den .+ unweighted`, without its M temporary
+# arrays (with dual numbers, most of ORCA's gradient time)
+function _keystone_combine(coef, ez, idx, inv_den, unweighted)
+    n, M = size(coef)
+    out = Vector{promote_type(eltype(coef), eltype(ez))}(undef, n)
+    @inbounds for i in 1:n
+        acc = coef[i, 1] * ez[idx[i, 1]]
+        for t in 2:M
+            acc += coef[i, t] * ez[idx[i, t]]
+        end
+        out[i] = acc * inv_den[i] + unweighted[i]
+    end
+    out
+end
 """
     n_modes(cfg::KeystoneXsec, m::KeystoneModel) -> Int
 
@@ -374,11 +393,13 @@ function get_weights(cfg::KeystoneXsec)
         unweighted = Float64.(dens .== 0)
         μ = m.mean[used]
         L = [m.modes[used, k] for k in eachindex(pcs)]
+        sel = Val(pcs)
 
         return function (params)
-            z = μ .+ sum((getproperty(params, pcs[k]) .* L[k] for k in eachindex(L)); init = zero(μ))
+            c = _pc_values(params, sel)
+            z = μ .+ sum((c[k] .* L[k] for k in eachindex(L)); init = zero(μ))
             ez = exp.(z)
-            sum(view(coef, :, t) .* view(ez, view(idx, :, t)) for t in 1:M) .* inv_den .+ unweighted
+            _keystone_combine(coef, ez, idx, inv_den, unweighted)
         end
     end
 end

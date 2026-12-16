@@ -31,7 +31,7 @@ const GENIE_CODE_PROCESS = Dict(0 => :QE, 1 => :RES, 2 => :DIS, 3 => :COH, -1 =>
 function default_physics()
     osc = Newtrinos.osc.configure(Newtrinos.osc.OscillationConfig(interaction=Newtrinos.osc.SI(), eigen_method=Newtrinos.BargerEigen()))
     atm_flux = Newtrinos.atm_flux.configure(Newtrinos.atm_flux.AtmFluxConfig(nominal_model=Newtrinos.atm_flux.HKKM("spl-nu-20-01-000.d")))
-    earth_layers = Newtrinos.earth_layers.configure()
+    earth_layers = Newtrinos.earth_layers.configure(Newtrinos.earth_layers.VariableDensity())
     xsec = Newtrinos.xsec.configure()
     (; osc, atm_flux, earth_layers, xsec)
 end
@@ -196,13 +196,14 @@ function reweight(params, physics, assets)
     sys_flux = physics.atm_flux.sys_flux(flux, params)
 
     s = (size(assets.binning.e_fine)[1], size(assets.binning.cz_fine)[1])
+    layers = physics.earth_layers.apply_density(assets.layers, params)
 
-    p = physics.osc.osc_prob(assets.binning.e_fine * params.ic_upgrade_energy_scale, assets.paths, assets.layers, params)
+    p = physics.osc.osc_prob(assets.binning.e_fine * params.ic_upgrade_energy_scale, assets.paths, layers, params)
     p_flux = reshape(sys_flux.nue, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numu, s) .* p[:, :, 2, :]
     
     nus = NamedTuple(ch=>gather_flux(p_flux, assets.mc[ch].ef_idx, assets.mc[ch].cf_idx, i) for (i, ch) in enumerate([:nue, :numu, :nutau]))
     
-    p = physics.osc.osc_prob(assets.binning.e_fine * params.ic_upgrade_energy_scale, assets.paths, assets.layers, params, anti=true)
+    p = physics.osc.osc_prob(assets.binning.e_fine * params.ic_upgrade_energy_scale, assets.paths, layers, params, anti=true)
     p_flux = reshape(sys_flux.nuebar, s) .* p[:, :, 1, :] .+ reshape(sys_flux.numubar, s) .* p[:, :, 2, :]
 
     nubars = NamedTuple(ch=>gather_flux(p_flux, assets.mc[ch].ef_idx, assets.mc[ch].cf_idx, i) for (i, ch) in enumerate([:nuebar, :numubar, :nutaubar]))

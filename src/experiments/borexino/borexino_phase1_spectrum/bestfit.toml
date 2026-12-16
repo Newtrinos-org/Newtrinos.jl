@@ -1,0 +1,41 @@
+# written by scripts/generate_bestfit.jl: best fit of `borexino_ph1_spectrum` alone in its default setup; [params] are read by
+# Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
+[meta]
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
+experiment = "borexino_ph1_spectrum"
+log_likelihood = -612.73804703627
+log_posterior = -602.2998196298356
+newtrinos_commit = "47c1cc5"
+ordering = "NO"
+oscillation_fixed = ["θ₁₃", "θ₂₃", "δCP", "Δm²₂₁", "Δm²₃₁"]
+
+    [meta.oscillation]
+    "Δm²₂₁" = 7.49e-5
+    "Δm²₃₁" = 0.00251
+    "δCP" = 3.4
+    "θ₁₂" = 0.5747794727805964
+    "θ₁₃" = 0.14887328003763659
+    "θ₂₃" = 0.7553801341748091
+
+[params]
+borexino_ph1s_b8_scale = 0.1404312969231763
+borexino_ph1s_bi210 = 1.1212197262209327
+borexino_ph1s_c11 = 1.0047839157373355
+borexino_ph1s_energy_resolution = 0.44080557020273436
+borexino_ph1s_energy_scale = 0.12458146640908563
+borexino_ph1s_ext = 1.0088812458467595
+borexino_ph1s_kr85 = 0.8504695011398439
+borexino_ph1s_po210 = 0.9987416623190932
+electron_density_scale = 1.000076671862546
+solar_b8_shape = 0.03998660526017121
+solar_norms = [0.9980147179712886, 0.9969775135162198, 1.0023296521137532, 1.0296947939478336, 1.0425428836100128, 0.9909211014655049, 0.9933972845939139, 1.0227075527049263]
+solar_xsec_cl = 0.0
+solar_xsec_ga = 0.0
+"Δm²₂₁" = 7.49e-5
+"Δm²₃₁" = 0.00251
+"δCP" = 3.4
+"θ₁₂" = 0.5747794727805964
+"θ₁₃" = 0.14887328003763659
+"θ₂₃" = 0.7553801341748091

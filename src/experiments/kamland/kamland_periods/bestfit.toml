@@ -1,26 +1,40 @@
-# written by src/utils/generate_bestfit.jl: best fit of `kamland` alone in its default setup; [params] are read by
+# written by scripts/generate_bestfit.jl: best fit of `kamland` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
-date = "2026-10-15"
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = true
 experiment = "kamland"
-log_likelihood = -141.4839022306872
-log_posterior = -131.5350087947353
-newtrinos_commit = "3c346d7"
+log_likelihood = -142.267655559887
+log_posterior = -45.398948087526264
+newtrinos_commit = "47c1cc5"
 ordering = "NO"
+oscillation_fixed = ["θ₁₃", "θ₂₃", "δCP", "Δm²₃₁"]
 
     [meta.oscillation]
-    "Δm²₂₁" = 7.530926443109754e-5
-    "Δm²₃₁" = 0.0025277521907616147
-    "δCP" = 1.5707963267949112
-    "θ₁₂" = 0.5896173910011451
-    "θ₁₃" = 0.18190528262708405
-    "θ₂₃" = 0.7353144528166602
+    "Δm²₂₁" = 7.484068105054514e-5
+    "Δm²₃₁" = 0.00251
+    "δCP" = 3.4
+    "θ₁₂" = 0.5879297509648032
+    "θ₁₃" = 0.14887328003763659
+    "θ₂₃" = 0.7553801341748091
 
 [params]
-kamland_alpha_n = 0.7532339081054552
-kamland_energy_scale = 0.8319046104947119
-kamland_overall_norm = 0.0005274740200872139
-kamland_overall_norm_late = 0.37103273399939096
-kamland_geo_th = 0.18982068719641265
-kamland_geo_u = 1.3333778720758978
-kamland_li9 = 0.03214317680133161
+kamland_alpha_n = 0.6628150532955543
+kamland_energy_scale = 0.39792925274658625
+kamland_fission_fractions = [0.9958305153128542, 0.9991837262006057, 1.0052265435043026, 1.0020731642225593]
+kamland_geo_th = 1.6196365412992688e-6
+kamland_geo_u = 1.4112745324152762
+kamland_li9 = 0.04673096042084976
+kamland_neq_scale = [1.0005817488689612, 1.0, 0.9999409919894318, 1.0000255771763105]
+kamland_overall_norm = -0.5520642530089317
+kamland_overall_norm_late = 0.29161573254569706
+kamland_snf_scale = 1.0012508434548169
+reactor_energy_per_fission = [202.36285608199995, 205.9915768121424, 211.12259083876987, 214.26046539352322]
+reactor_spectrum_pulls = [-0.020096752767582587, -0.08593752084793863, -0.08629423418797161, -0.0835377767282223, -0.10774491072748543, -0.06441615788015213, -0.10056463587557332, -0.059404848431947065, -0.0623998236349178, -0.06642545742476769, -0.057555921872115744, 0.01472362430126493, 0.03085413366740798, 0.07180815973230431, -0.00908724697339795, -0.011464447105826692, -0.06474418111676288, -0.0033213505787046656, -0.3205197720485832]
+"Δm²₂₁" = 7.484068105054514e-5
+"Δm²₃₁" = 0.00251
+"δCP" = 3.4
+"θ₁₂" = 0.5879297509648032
+"θ₁₃" = 0.14887328003763659
+"θ₂₃" = 0.7553801341748091

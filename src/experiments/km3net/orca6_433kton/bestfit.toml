@@ -1,25 +1,43 @@
-# written by src/utils/generate_bestfit.jl: best fit of `orca` alone in its default setup; [params] are read by
+# written by scripts/generate_bestfit.jl: best fit of `orca` alone in its default setup; [params] are read by
 # Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
 [meta]
-date = "2026-10-15"
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = false
 experiment = "orca"
-log_likelihood = -1141.8743991018896
-log_posterior = -1125.478228240077
-newtrinos_commit = "3c346d7"
+log_likelihood = -1143.0656406121766
+log_posterior = -1136.0794592827222
+newtrinos_commit = "47c1cc5"
 ordering = "NO"
+oscillation_fixed = ["θ₁₂", "θ₁₃", "δCP", "Δm²₂₁"]
 
     [meta.oscillation]
-    "Δm²₂₁" = 8.592359516557334e-5
-    "Δm²₃₁" = 0.002328096477312344
-    "δCP" = 5.810545232870674
-    "θ₁₂" = 0.4211603564208735
-    "θ₁₃" = 0.3
-    "θ₂₃" = 0.8151875746981463
+    "Δm²₂₁" = 7.49e-5
+    "Δm²₃₁" = 0.00229702458339276
+    "δCP" = 3.4
+    "θ₁₂" = 0.5872523687443223
+    "θ₁₃" = 0.14887328003763659
+    "θ₂₃" = 0.8009294469420989
 
 [params]
-orca_energy_scale = 1.0047664710993953
-orca_overall_norm = 1.0677384280098297
-orca_he_norm = 1.6548551826289155
-orca_hpt_norm = 0.9166538024595711
-orca_atm_muon_norm = 0.4989600924605623
-orca_showers_norm = 0.9006217939921702
+atm_flux_delta_spectral_index = -0.017139327017026848
+atm_flux_nuenuebar_sigma = 0.026833405323009697
+atm_flux_nuenumu_sigma = 0.04463068470734678
+atm_flux_numunumubar_sigma = -0.20319489457260037
+atm_flux_updown_sigma = -0.006913960545496008
+atm_flux_uphorizontal_sigma = -0.01931371177821462
+electron_density_scale = 0.9707730604870924
+orca_atm_muon_norm = 0.497410861449735
+orca_energy_scale = 0.9949512543321661
+orca_he_norm = 1.6057354796955665
+orca_hpt_norm = 0.9152118622274785
+orca_overall_norm = 1.0700837977490907
+orca_showers_norm = 0.9048454233850878
+xsec_nc_norm = 0.8826887215314635
+xsec_nutau_cc_norm = 0.9166833284167017
+"Δm²₂₁" = 7.49e-5
+"Δm²₃₁" = 0.00229702458339276
+"δCP" = 3.4
+"θ₁₂" = 0.5872523687443223
+"θ₁₃" = 0.14887328003763659
+"θ₂₃" = 0.8009294469420989

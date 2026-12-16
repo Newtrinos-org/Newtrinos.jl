@@ -1,0 +1,25 @@
+# written by scripts/generate_bestfit.jl: best fit of `tao` alone in its default setup; [params] are read by
+# Newtrinos.get_params(...; start = :best_fit) as start values, [meta] is for information only
+[meta]
+converged = true
+date = "2026-12-09"
+dayabay_spectrum_constraint = true
+experiment = "tao"
+log_likelihood = -266.87885432312294
+log_posterior = -174.31264150086798
+newtrinos_commit = "47c1cc5"
+ordering = "NO"
+oscillation_fixed = []
+
+    [meta.oscillation]
+
+[params]
+reactor_energy_per_fission = [202.3615524658457, 205.9908636357101, 211.12153348756598, 214.26025986957316]
+reactor_spectrum_pulls = [-0.0806822009484611, -0.06420617301770826, -0.09453587759973955, -0.07944375158035653, -0.10988710632236745, -0.06325900539760829, -0.10062281212841517, -0.059682042842841725, -0.062360677988743125, -0.06578988417823182, -0.057982088955424976, 0.014932535601603677, 0.030373621417102457, 0.07119305383402828, -0.00912316716806661, -0.011114605379689932, -0.06525065436061588, -0.001368976975916729, -0.3206554693014175]
+tao_efficiency = 0.41401042659481313
+tao_energy_resolution = 0.25347247548950874
+tao_energy_scale = 0.987952057631515
+tao_lsnl_juno_pull = 0.2675581990310392
+tao_lsnl_pull = -0.08240567242802062
+tao_taishan_fission_fractions = [0.9660590357924316, 1.000433641010498, 1.0376673829864012, 1.017507328503613]
+tao_thermal_power_scale = 1.0

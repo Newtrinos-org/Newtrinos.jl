@@ -491,13 +491,15 @@ experiment's `configure(physics=...)` method.
 - `osc_prob::Function`: closure computing oscillation probabilities. See
   [`get_osc_prob`](@ref) for the two call signatures.
 """
-@kwdef struct Osc <: Newtrinos.Physics
-    cfg::OscillationConfig
-    params::NamedTuple
-    priors::NamedTuple
-    matrices::Function
-    osc_prob::Function
-    solar_prob::Function
+@kwdef struct Osc{Tcfg<:OscillationConfig, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tmatrices<:Function, Tosc_prob<:Function, Tsolar_prob<:Function} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    matrices::Tmatrices
+    osc_prob::Tosc_prob
+    solar_prob::Tsolar_prob
 end
 
 """
@@ -1051,18 +1053,17 @@ osc_reduce(matter_matrices, spray_data, path, e, propagation::Spray, dldcz_path)
 function _spray_reduce(matter_matrices, spray_data, path, e, dldcz_path)
     sec = first(path)
     U1, h1 = matter_matrices[sec.layer_idx]
-    S_acc, KE_acc, KT_acc = compute_spray_layer(U1, h1, spray_data[sec.layer_idx], e, sec.length, dldcz_path[1])
+    init = compute_spray_layer(U1, h1, spray_data[sec.layer_idx], e, sec.length, dldcz_path[1])
 
-    for i in 2:length(path)
-        sec = path[i]
-        U_n, h_n = matter_matrices[sec.layer_idx]
-        S_n, KE_n, KT_n = compute_spray_layer(U_n, h_n, spray_data[sec.layer_idx], e, sec.length, dldcz_path[i])
-        KE_acc = S_acc' * KE_n * S_acc + KE_acc
-        KT_acc = S_acc' * KT_n * S_acc + KT_acc
-        S_acc = S_n * S_acc
+    # A fold rather than a loop reassigning static accumulators: Mooncake (v0.5.74) differentiates such loops
+    # wrongly (see `path_amplitude`). Same operations in the same order.
+    # (`sec_i`, not `sec`: assigning `sec` in the closure would rebind the outer variable and box it, `Core.Box`)
+    foldl(2:length(path); init) do (S_acc, KE_acc, KT_acc), i
+        sec_i = path[i]
+        U_n, h_n = matter_matrices[sec_i.layer_idx]
+        S_n, KE_n, KT_n = compute_spray_layer(U_n, h_n, spray_data[sec_i.layer_idx], e, sec_i.length, dldcz_path[i])
+        (S_n * S_acc, S_acc' * KE_n * S_acc + KE_acc, S_acc' * KT_n * S_acc + KT_acc)
     end
-
-    return S_acc, KE_acc, KT_acc
 end
 
 # Compute damping factor for given x and averaging type
@@ -1202,13 +1203,13 @@ at energy `e` [GeV], where ``S_k`` is the [`osc_kernel`](@ref) of the k-th path 
 """
 function path_amplitude(matter_matrices, path, e)
     # Physical order: S_total = S_N · ... · S_1 (later layers multiply from the left)
-    # Path is entry→exit, so each new section's S multiplies from the left
+    # Path is entry→exit, so each new section's S multiplies from the left.
+    # Written as a fold, not as a loop reassigning S: Mooncake (reverse mode, v0.5.74) returns wrong gradients for
+    # the loop with an immutable (static) complex accumulator whose kernel is computed in the loop body. Same
+    # operations in the same order (bit-identical results), no allocations.
     sec = first(path)
-    S = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length)
-    for sec in Iterators.drop(path, 1)
-        S = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length) * S
-    end
-    S
+    foldl((S, sec) -> osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length) * S, Iterators.drop(path, 1);
+          init = osc_kernel(matter_matrices[sec.layer_idx]..., e, sec.length))
 end
     
 
@@ -1441,8 +1442,11 @@ function propagate(U, h, E, paths::VectorOfVectors{Path}, layers::StructVector{L
 end
 
 function _fill_matter!(p, H_eff, E, layers, paths, anti, propagation, interaction, eigen_method)
+    # one buffer for the per-layer matrices, refilled per energy (a new vector per energy, of dual numbers in a
+    # gradient, was most of the allocations)
+    matter_matrices = [compute_matter_matrices(H_eff, first(E), layer, anti, interaction, eigen_method) for layer in layers]
     for (ie, e) in enumerate(E)
-        matter_matrices = [compute_matter_matrices(H_eff, e, layer, anti, interaction, eigen_method) for layer in layers]
+        ie > 1 && map!(layer -> compute_matter_matrices(H_eff, e, layer, anti, interaction, eigen_method), matter_matrices, layers)
         for (ip, path) in enumerate(paths)
             @views p[:, :, ie, ip] .= osc_reduce(matter_matrices, path, e, propagation)
         end
@@ -1819,8 +1823,11 @@ function earth_mass_to_flavour(U, h, E, paths, layers, interaction::SI, eigen_me
     n = length(h)
     T = real(promote_type(eltype(H_eff), eltype(E), eltype(layers.p_density), eltype(layers.n_density)))
     R = Array{T}(undef, length(E), length(paths), n, n)
+    isempty(E) && return R
+    # one buffer for the per-layer matrices, refilled per energy (see `_fill_matter!`)
+    matter_matrices = [compute_matter_matrices(H_eff, first(E), layer, false, interaction, eigen_method) for layer in layers]
     for (ie, e) in enumerate(E)
-        matter_matrices = [compute_matter_matrices(H_eff, e, layer, false, interaction, eigen_method) for layer in layers]
+        ie > 1 && map!(layer -> compute_matter_matrices(H_eff, e, layer, false, interaction, eigen_method), matter_matrices, layers)
         for (ip, path) in enumerate(paths)
             amp = isempty(path) ? U : path_amplitude(matter_matrices, path, e) * U
             for i in 1:n, β in 1:n
@@ -1871,7 +1878,11 @@ The configured interaction applies to both the Sun and the Earth: [`SI`](@ref) f
 # night probabilities. Keyed on the parameter values, the energies and the identities of production region, paths
 # and layers; at most `SOLAR_CACHE_SIZE` entries per task.
 const SOLAR_CACHE_SIZE = 64
+# Off for reverse-mode AD (e.g. Mooncake), which runs the model on plain numbers: a cache hit would return values with
+# no derivative attached.
+const SOLAR_CACHE = Ref(true)
 function _solar_cached(compute, key)
+    SOLAR_CACHE[] || return compute()
     cache = get!(() -> Dict{UInt, Any}(), task_local_storage(), :newtrinos_solar_prob_cache)::Dict{UInt, Any}
     haskey(cache, key) && return cache[key]
     length(cache) >= SOLAR_CACHE_SIZE && empty!(cache)

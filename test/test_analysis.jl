@@ -7,6 +7,7 @@ using LinearAlgebra
 using DensityInterface
 using MeasureBase
 using ValueShapes
+using ForwardDiff
 
 struct MockPhysics <: Newtrinos.Physics
     params::NamedTuple
@@ -278,6 +279,60 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
         @test combined_likelihood == likelihood1 * likelihood2
     end
 
+    @testset "sparse ForwardDiff in generate_likelihood" begin
+        # exp1: shared mu and own vector a; exp2: shared mu and own b. exp2 counts its evaluations with and without
+        # dual numbers.
+        calls = Dict(:dual => 0, :plain => 0)
+        mock_exp1 = MockExperiment(
+            MockPhysics((mu=1.0,), (mu=Uniform(0.0, 5.0),)),
+            (a=[1.0, 2.0],), (a=product_distribution([Uniform(0, 5), Uniform(0, 5)]),),
+            (observed=[1.0, 2.5],),
+            p -> MvNormal([p.mu * p.a[1], p.mu + p.a[2]^2], I(2)),
+            (p, data=nothing) -> nothing
+        )
+        fm2 = p -> begin
+            calls[eltype(p.b) <: ForwardDiff.Dual ? :dual : :plain] += 1
+            MvNormal([p.mu * p.b, exp(p.b)], I(2))
+        end
+        mock_exp2 = MockExperiment(
+            MockPhysics((mu=1.0,), (mu=Uniform(0.0, 5.0),)),
+            (b=0.5,), (b=Uniform(0.0, 2.0),),
+            (observed=[0.3, 1.4],),
+            fm2,
+            (p, data=nothing) -> nothing
+        )
+        experiments = (exp1=mock_exp1, exp2=mock_exp2)
+        llh = Newtrinos.generate_likelihood(experiments)
+        # dense reference: the same forward models without the sparse wrapper
+        dense = likelihoodof(distprod ∘ Newtrinos.ffanout(map(e -> e.forward_model, experiments)), Newtrinos.get_observed(experiments))
+        unflat(v) = (a=v[1:2], b=v[3], mu=v[4])
+        v0 = [1.2, 0.7, 0.4, 1.3]
+        f(l) = v -> logdensityof(l, unflat(v))
+        @test f(llh)(v0) == f(dense)(v0)
+        # chunk size 1: in the chunks of a[1] and a[2] exp2 has zero partials and is evaluated once without duals
+        v1 = v0 .+ 0.1
+        g_ref0, g_ref1 = ForwardDiff.gradient(f(dense), v0), ForwardDiff.gradient(f(dense), v1)
+        cfg = ForwardDiff.GradientConfig(f(llh), v0, ForwardDiff.Chunk{1}())
+        calls[:dual] = calls[:plain] = 0
+        @test ForwardDiff.gradient(f(llh), v0, cfg) ≈ g_ref0 rtol = 1e-12
+        @test calls[:dual] == 2   # chunks of b and mu
+        @test calls[:plain] == 1  # chunks of a[1] and a[2] share one plain evaluation (cached)
+        # a new point invalidates the cache
+        @test ForwardDiff.gradient(f(llh), v1, cfg) ≈ g_ref1 rtol = 1e-12
+        @test calls[:plain] == 2
+        # helpers
+        d = ForwardDiff.Dual(1.0, 0.0)
+        @test Newtrinos._has_dual((x = 1.0, y = [d]))
+        @test !Newtrinos._has_dual((x = 1.0, y = [2.0], z = "s"))
+        @test Newtrinos._has_dual(Any[1.0, d])
+        @test !Newtrinos._has_partials((x = [d], y = 2.0))
+        @test Newtrinos._has_partials((x = ForwardDiff.Dual(1.0, 1.0),))
+        @test Newtrinos._strip_dual((x = [d], y = 2.0, z = :s)) == (x = [1.0], y = 2.0, z = :s)
+        # an experiment without parameters (reads its inputs by other means) always gets the forward model itself
+        noparams = MockExperiment(MockPhysics((;), (;)), (;), (;), (observed=[0.0],), p -> MvNormal([0.0], I(1)), (p, data=nothing) -> nothing)
+        @test Newtrinos.sparse_dual_forward_model(noparams) === noparams.forward_model
+    end
+
     @testset "Wrapper alias translation in a joint (multi-experiment) forward_model/plot" begin
         # get_fwd_model fans the full joint (combined-experiment) params NamedTuple
         # out to every sub forward_model/plot, not a per-experiment subset. This
@@ -504,6 +559,12 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
 
         # mesh is the full Cartesian product
         @test size(mesh) == (3, 4)
+
+        # explicit grid values
+        _, values_x, mesh_x = Newtrinos._generate_grid(OrderedDict(:a => [0.1, 0.5], :b => 3), priors)
+        @test values_x[1] == [0.1, 0.5]
+        @test values_x[2] ≈ [-1.0, 0.0, 1.0]
+        @test size(mesh_x) == (2, 3)
         @test length(mesh) == 12
 
         # each mesh element is a tuple of one value per scanned variable
@@ -674,6 +735,35 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
             end 
         end
 
+        @testset "profile with path seeding" begin
+            # b and c follow a along a curved valley: the profile path is not a straight line
+            fwd(a, b, c) = MvNormal([a, b - 0.5 * a^2, c - b, 0.1 * b], I(4))
+            likelihood = likelihoodof(splat(fwd), [0.3, 0.0, 0.0, 0.0])
+            priors = (a = Uniform(-2.0, 2.0), b = Uniform(-5.0, 5.0), c = Uniform(-5.0, 5.0))
+            bf = Newtrinos.find_mle(likelihood, distprod(; priors...), (a = 0.0, b = 0.0, c = 0.0))[3]
+            grid = [-1.5, -0.8, 0.0, 0.25, 0.7, 1.2, 1.8]
+            path = Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path)
+            indep = Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf)
+            @test path.axes.a == grid
+            @test path.meta["seeding"] === :path
+            @test path.values.a == grid
+            @test isapprox(path.values.log_posterior, indep.values.log_posterior; atol = 1e-4)
+            @test isapprox(path.values.b, 0.5 .* grid .^ 2 ./ 1.01; atol = 1e-3)   # b̂(a) = a²/2 / (1 + 0.1²)
+            mktempdir() do cache_dir                                                # resumable through the cache
+                Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path, cache_dir = cache_dir)
+                @test length(readdir(cache_dir)) == length(grid)
+                Newtrinos.profile(likelihood, priors, OrderedDict(:a => grid), bf; seeding = :path, cache_dir = cache_dir)
+                @test length(readdir(cache_dir)) == length(grid)
+            end
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3, :b => 3), bf; seeding = :path)
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :path, starts = [(;), (b = 1.0,)])
+            @test_throws ArgumentError Newtrinos.profile(likelihood, priors, OrderedDict(:a => 3), bf; seeding = :nonsense)
+            # an extrapolated parameter outside its prior's support falls back to its previous value, the others are kept
+            sp = distprod(; priors..., a = 0.5)
+            q = Newtrinos._within_support(sp, (a = 0.5, b = 6.0, c = 1.0), (a = 0.5, b = 4.0, c = 0.0))
+            @test q == (a = 0.5, b = 4.0, c = 1.0)
+        end
+
         @testset "profile fallback to scan" begin
             #fallback if all non-scanned priors are numbers, here: prior(a) = 0.0
             fwd(a, b) = MvNormal([a, b], I(2))
@@ -779,4 +869,40 @@ DensityInterface.logdensityof(::ArgumentErrorDensity, x) = throw(ArgumentError("
         end
     end
 
+    @testset "posterior_hessian" begin
+        # Gaussian likelihood and priors: H = −(JᵀJ + prior precisions), exact for central differences
+        fwd(a, b) = MvNormal([a + b, a - b, 2b], I(3))
+        likelihood = likelihoodof(splat(fwd), [0.4, -0.2, 0.1])
+        priors = (a = Normal(0.0, 2.0), b = Normal(0.5, 1.0))
+        x = (a = 0.3, b = -0.1)
+        h = Newtrinos.posterior_hessian(likelihood, priors, x)
+        H = -([2.0 0.0; 0.0 6.0] .+ [1/4 0.0; 0.0 1.0])
+        @test h.names == ["a", "b"]
+        @test h.H ≈ H rtol = 1e-6
+        @test h.H_prior ≈ -[1/4 0.0; 0.0 1.0] rtol = 1e-6
+        @test h.cov ≈ inv(-H) rtol = 1e-6
+        @test all(h.asymmetry .< 1e-6)
+        @test !any(h.at_bound)
+        g = ForwardDiff.gradient(v -> logdensityof(likelihood, (a = v[1], b = v[2])) + logpdf(priors.a, v[1]) + logpdf(priors.b, v[2]), [0.3, -0.1])
+        @test h.gradient ≈ g
+
+        # vector parameter, a parameter on a prior bound (one-sided difference), `only`, and the checkpoint
+        fwd2(a, v) = MvNormal([a + v[1], v[2] - a], I(2))
+        lik2 = likelihoodof(splat(fwd2), [1.0, 0.0])
+        pri2 = (a = Uniform(0.0, 1.0), v = MvNormal([0.0, 0.0], [1.0 0.5; 0.5 1.0]))
+        x2 = (a = 0.0, v = [0.2, 0.1])
+        h2 = Newtrinos.posterior_hessian(lik2, pri2, x2)
+        @test h2.names == ["a", "v[1]", "v[2]"]
+        @test h2.at_bound == [true, false, false]
+        @test h2.H ≈ -([2.0 1.0 -1.0; 1.0 1.0 0.0; -1.0 0.0 1.0] .+ [0.0 0.0 0.0; 0.0 inv([1.0 0.5; 0.5 1.0])[1, :]'; 0.0 inv([1.0 0.5; 0.5 1.0])[2, :]']) rtol = 1e-5
+        @test all(isfinite, h2.cov[2:3, 2:3]) && all(isnan, h2.cov[1, :])
+        mktempdir() do dir
+            f = joinpath(dir, "h.jld2")
+            ho = Newtrinos.posterior_hessian(lik2, pri2, x2; only = [:v], checkpoint = f)
+            @test all(isnan, ho.H_like[:, 1]) && all(isfinite, ho.H_like[:, 2:3])
+            @test isfile(f)
+            hr = Newtrinos.posterior_hessian(lik2, pri2, x2; checkpoint = f)   # resumes: computes column a only
+            @test hr.H ≈ h2.H
+        end
+    end
 end

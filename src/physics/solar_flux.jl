@@ -136,17 +136,19 @@ Configured solar neutrino flux model.
   [cm⁻² s⁻¹ MeV⁻¹] of a continuous component at energies `E` [MeV].
 - `lines::NamedTuple`: energies [MeV] and branching ratios of the mono-energetic components.
 """
-@kwdef struct SolarFlux <: Newtrinos.Physics
-    cfg::SolarFluxConfig
-    params::NamedTuple
-    priors::NamedTuple
-    nominal::NamedTuple
-    fractional_error::NamedTuple
+@kwdef struct SolarFlux{Tcfg<:SolarFluxConfig, Tparams<:NamedTuple, Tpriors<:NamedTuple, Tnominal<:NamedTuple, Tfractional_error<:NamedTuple, Tproduction<:NamedTuple, Tflux<:Function, Tspectrum<:Function, Tlines<:NamedTuple} <: Newtrinos.Physics
+    # one type parameter per field that would otherwise be abstract (`Function`, `NamedTuple`, ...), so that calls
+    # through the fields, and everything computed from their results, are inferred
+    cfg::Tcfg
+    params::Tparams
+    priors::Tpriors
+    nominal::Tnominal
+    fractional_error::Tfractional_error
     correlation::Matrix{Float64}
-    production::NamedTuple
-    flux::Function
-    spectrum::Function
-    lines::NamedTuple
+    production::Tproduction
+    flux::Tflux
+    spectrum::Tspectrum
+    lines::Tlines
 end
 
 """

@@ -78,6 +78,12 @@ TypedTables = "9d95f2ec-7b3d-5a63-8d20-e2491e220bb9"
 ValueShapes = "136a8f8c-c49b-4edb-8b98-f3d64d48be8f"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
+[weakdeps]
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
+
+[extensions]
+NewtrinosMooncakeExt = "Mooncake"
+
 [compat]
 ADTypes = "1.14.0"
 Accessors = "0.1.42"
@@ -128,6 +134,7 @@ Makie = "0.21, 0.22, 0.23, 0.24"
 MeasureBase = "0.14.13"
 Memoize = "0.4.4"
 MonotonicSplines = "0.3.3"
+Mooncake = "0.5"
 NPZ = "0.4.3"
 Optim = "2"
 Optimization = "5"
@@ -154,7 +161,8 @@ YAML = "0.4.17"
 julia = "1.10"
 
 [extras]
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test"]
+test = ["Test", "Mooncake"]

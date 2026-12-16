@@ -444,7 +444,8 @@ function get_forward_model(physics, assets; debug = false)
     L = assets.reactors[!, "Baseline_m"]
     nominal_thermal_power = assets.reactors[!, "Power_GW_th"]
     baselines_km = L ./ 1e3
-    paths = [VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(_L, 1) ]]) for _L in baselines_km]
+    # all baselines as paths of one osc_prob call: the matter eigensystems depend on the energy only
+    paths = VectorOfVectors{Newtrinos.Path}([[Newtrinos.Path(_L, 1)] for _L in baselines_km])
     L2 = 4 * pi .* L.^2;
     invL2 = inv.(L2);
     livetime_days = assets.nominal_livetime
@@ -458,7 +459,10 @@ function get_forward_model(physics, assets; debug = false)
     matter_osc =  oc.flavour isa Newtrinos.osc.ThreeFlavour && oc.interaction isa Newtrinos.osc.SI &&
                    oc.propagation isa Newtrinos.osc.Basic && oc.states isa Newtrinos.osc.All
     function survival_probabilities(params)
-        matter_osc && return [osc.osc_prob(E_nu_GeV, path, layers, params, anti=true)[:, 1, 1, 1] for path in paths]
+        if matter_osc
+            P = osc.osc_prob(E_nu_GeV, paths, layers, params, anti=true)
+            return [P[:, j, 1, 1] for j in eachindex(baselines_km)]
+        end
         standard_osc || return [osc.osc_prob(E_nu_GeV, [L], params, anti=true)[:, 1, 1, 1] for L in baselines_km]
         [nue_survival(E_nu_GeV, L, params) for L in baselines_km]
     end
