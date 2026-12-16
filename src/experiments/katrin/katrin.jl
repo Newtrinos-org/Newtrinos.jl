@@ -24,13 +24,21 @@ function default_physics()
     (; osc,)
 end
 
+"""
+    configure(physics = default_physics())
+
+KATRIN 2025 (259 days, Science 388, 180): m_β² = −0.14 (+0.13 −0.15) eV², as a split Gaussian in m_β². The lightest
+mass `m₀` is the flavour model's parameter where it has one; otherwise (standard three flavours) this experiment adds
+it, with a uniform prior from 0 to 1 eV, as `cosmology` does (the same parameter, merged).
+"""
 function configure(physics=default_physics())
     physics = (;physics.osc)
     assets = get_assets(physics)
+    own = haskey(Newtrinos.get_params(physics.osc), :m₀)
 return Katrin(
         physics = physics,
-        params = (;),
-        priors = (;),
+        params = own ? (;) : (m₀ = 0.0,),
+        priors = own ? (;) : (m₀ = Uniform(0.0, 1.0),),
         assets = assets,
         forward_model = get_forward_model_correct(physics, assets)
     )
@@ -46,7 +54,8 @@ function get_assets(physics; datadir = @__DIR__)
     assets = (
 
        
-        observed = -0.14,
+        observed = -0.14,     # m_β² (eV²), KATRIN 2025
+        σ_up = 0.13, σ_down = 0.15,
        
     )
     return assets
@@ -281,9 +290,7 @@ function get_neutrinomass(cfg::Newtrinos.osc.ThreeFlavour)
         
         x_e = U[1,:]
 
-        # Add new parameter
-        new_params = merge(params, (m₀ = 0.1,))
-        masses_SM_sq =  Newtrinos.osc.get_abs_masses(new_params).^2
+        masses_SM_sq =  Newtrinos.osc.get_abs_masses(params).^2
 
         m_nu_sq = 0.0
 
@@ -306,7 +313,8 @@ function get_forward_model_correct(physics, assets)
         cfg = physics.osc.cfg.flavour
         predicted_value = get_neutrinomass(cfg)(params) 
        
-        return Normal(predicted_value, 0.13) 
+        # split Gaussian: the upper error where the prediction lies above the best fit
+        return Normal(predicted_value, predicted_value >= assets.observed ? assets.σ_up : assets.σ_down)
     end
     return forward_model
 end
