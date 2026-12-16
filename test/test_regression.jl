@@ -24,7 +24,10 @@ const ALL_REFERENCE_VALUES = (
     tao          = -1383.5899145882622,  # TAO 31 days (added 2026-12-07)
     coherent_csi = -276.22310206660876,
     coherent_lAr = -1755.0426661113386,
-    katrin       = 0.4549394122046937,
+    katrin       = 0.540782378441913,   # KATRIN 2025 (split Gaussian), lightest mass m₀ = 0 (was fixed to 0.1 eV)
+    cosmology    = -0.1836906575821513,  # DESI DR2 ΛCDM Σmν, m₀ = 0
+    deepcore_cnn_9yr = -0.3492439598851825,
+    orca6_18_profiles = -4.162662477853578,
     gerda        = -85.50961704258683,
     chlorine     = -0.3164252692207047,
     gallex_gno   = -6.3130527871363515,
