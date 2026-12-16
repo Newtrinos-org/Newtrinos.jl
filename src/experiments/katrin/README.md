@@ -1,5 +1,6 @@
-source: KATRIN, “First direct neutrino-mass measurement with sub-eV sensitivity,” 05, 2021.
-arxiv.org/abs/2105.08533
+source: KATRIN, “Direct neutrino-mass measurement based on 259 days of KATRIN data,” Science 388, 180 (2025),
+arxiv.org/abs/2406.13516: m_β² = −0.14 (+0.13 −0.15) eV² (m_β < 0.45 eV, 90% CL), used as a split Gaussian in m_β².
+(Previously: KATRIN 2021, arxiv.org/abs/2105.08533.)
 
 Comparison between upper limit on effective electron neutrino mass measured by KATRIN and expected mass from different models.
 
@@ -10,8 +11,8 @@ Comparison between upper limit on effective electron neutrino mass measured by K
 Returns a function that computes the effective mass-squared prediction for a
 three-flavour model.
 
-The implementation fixes the lightest mass parameter to `m₀ = 0.1` before
-calling `Newtrinos.osc.get_abs_masses`.
+The lightest mass is the parameter `m₀` (added by `configure` when the flavour
+model has none).
 
 ### `get_neutrinomass(cfg::Newtrinos.osc.NND)`
 
