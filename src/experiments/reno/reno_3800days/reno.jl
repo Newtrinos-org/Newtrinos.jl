@@ -45,23 +45,23 @@ Defaults to all detectors (:all). `calibrate_lsnl` overwrites this option and us
 without oscillations to get a proxy for the lsnl conversion from number of photo electrons to prompt energy in MeV.
 """
 function configure(physics=default_physics(); detectors=:all, datadir = @__DIR__, calibrate_lsnl = false)
+    @info "Configuring RENO $(detectors)"
     physics = (;physics.osc, physics.xsec, physics.flux)
     assets = get_assets(datadir; calibrate_lsnl=calibrate_lsnl, detectors=detectors)
     if calibrate_lsnl
         detectors = :FD
     end
-    println(detectors)
     return RENO(
         physics = physics,
-        params = get_params(;detectors=detectors),
-        priors = get_priors(;detectors=detectors),
+        params = get_params(),
+        priors = get_priors(),
         assets = assets,
         forward_model = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
         plot = get_plot(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
     )
 end
 
-function get_params(; detectors=:all)
+function get_params()
 
     # background parameters
 
@@ -96,9 +96,8 @@ function get_params(; detectors=:all)
     # thermal power scale
     reno_thermal_power_scale = ones(6)
 
-
     reno_energy_scale = ones(2)
-    reno_lsnl_scale = ones(2) .* 260.0
+    reno_lsnl_scale = 260.0
   
     reno_lsnl_pulls_ND = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
     reno_lsnl_pulls_FD = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
@@ -203,11 +202,9 @@ function get_priors(;detectors=:all)
     lsnl_pulls_FD_mu = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
     variance = Diagonal([1.0, 0.151e-2, 0.123e-4, 0.176e-4].^2)
     reno_lsnl_pulls_FD = MvNormal(lsnl_pulls_FD_mu, variance)
-    reno_lsnl_scale = MvNormal(ones(2) .* 260.0, Diagonal(ones(2) .* 40^2))
-
+    reno_lsnl_scale = Truncated(Normal(268, 40), 150, 350)
 
     reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.00033^2))
-
 
     # bg rates [per day]
     reno_acc_rate = MvNormal([2.30, 0.36], Diagonal([0.02, 0.01].^2))
@@ -525,7 +522,6 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         L2 = 4 * pi .* L.^2;
         invL2 = inv.(L2);
 
-        # lifetime
         annual_lifetime = assets[annual_livetime_symbols[i]]
 
         P_th_seconds = zeros(6)
@@ -570,8 +566,6 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
             interm_spec = zeros(T, NF)
             @inbounds for r in 1:6
                 flux_r, snf_r = fluxes[r]
-                #flux_r = fluxes[r]
-                #@views @. interm_spec += (params.reno_thermal_power_scale[r] * flux_norm[r] * flux_r + spec_prefac_snf[r] * snf_r) * P[r]
                 @views @. interm_spec += (params.reno_thermal_power_scale[r] * flux_norm[r] * flux_r + spec_prefac_snf[r] * snf_r) * P[r]
             end
             interm_spec .*= integral_weights
@@ -579,9 +573,8 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
             E_vis_edges = lsnl(
                 fine_binning_Edep,
                 params[lsnl_pulls_symb[i]]
-            ) ./ params.reno_lsnl_scale[i] .* fine_binning_Edep .* params.reno_energy_scale[i]
+            ) ./ params.reno_lsnl_scale .* fine_binning_Edep .* params.reno_energy_scale[i]
             # visible spectrum at E_fine
-            # evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec, fine_binning_Edep)
             evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec .* lsnl_mask, fine_binning_Edep)
             sigma_E = eres.(fine_binning_Edep_c)
             erec_spectrum = Newtrinos.Helpers.smear_bin_centres(evis_spectrum, sigma_E, fine_binning_Edep)
@@ -627,7 +620,6 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
 end
 
 function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
-    println("plotting ", detectors)
     function plot(params)
         fwd = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl)
         f = Figure()
