@@ -99,8 +99,10 @@ function get_params()
     reno_energy_scale = ones(2)
     reno_lsnl_scale = 260.0
   
-    reno_lsnl_pulls_ND = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
-    reno_lsnl_pulls_FD = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
+    #reno_lsnl_pulls_ND = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
+    #reno_lsnl_pulls_FD = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
+    reno_lsnl_pulls_ND = [269.4700794, 142.5325375, 1.5044154]
+    reno_lsnl_pulls_FD = [275.5659137, 136.3142234, 1.3938190]
 
     # bg rates [per day]
     reno_acc_rate = Float64[2.30, 0.36]
@@ -137,9 +139,11 @@ function get_params()
 
 end
 
-function get_priors(;detectors=:all)
+function get_priors()
 
     ## fission fraction scale
+    # PRD states 5% uncertainty on fractions per reactor, i.e. uncorrelated
+    # take fractions from 500-day paper, is overriden in `configure`
     data = YAML.load_file(joinpath(Newtrinos.dayabay_flux.datadir, "dayabay_data/parameters/reactor_fission_fractions_scale.yaml"), dicttype=OrderedDict{String,Any})
     fraction_scale = data["parameters"]["fission_fractions_scale"]
 
@@ -152,7 +156,13 @@ function get_priors(;detectors=:all)
     end
 
     mu = collect([Float64(fraction_scale[name][1]) for name in isotopes])
-    corr_mat = hcat(data["correlations"]["fission_fractions_scale"]["matrix"]...)
+    #corr_mat = hcat(data["correlations"]["fission_fractions_scale"]["matrix"]...)
+    corr_mat = [
+        [1.0 -0.29  -0.62  -0.48]
+        [-0.29  1.0  0.38  0.39]
+        [-0.62  0.38  1.0  0.84]
+        [-0.48  0.39  0.84  1.0]
+    ]
 
     cov_mat = corr_mat .* scale
     reno_hanbit_1_fission_fractions = MvNormal(mu, cov_mat)
@@ -192,7 +202,7 @@ function get_priors(;detectors=:all)
     err = eff * 0.002
     reno_efficiency = Normal(eff, err)
 
-    ibd_loss = [0.40592, 0.34873] # 1 - signal_loss
+    ibd_loss = [0.40592, 0.34873]
     reno_signal_loss = MvNormal(ibd_loss, Diagonal([0.00013, 0.00066].^2))
 
     lsnl_pulls_ND_mu = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
@@ -201,11 +211,25 @@ function get_priors(;detectors=:all)
     
     lsnl_pulls_FD_mu = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
     variance = Diagonal([1.0, 0.151e-2, 0.123e-4, 0.176e-4].^2)
-    reno_lsnl_pulls_FD = MvNormal(lsnl_pulls_FD_mu, variance)
-    reno_lsnl_scale = Truncated(Normal(268, 40), 150, 350)
+    #reno_lsnl_pulls_FD = MvNormal(lsnl_pulls_FD_mu, variance)
+    cov_ND = [
+        7.80421255e+00  5.83982007e+01  6.52921018e-01;
+        5.83982007e+01  4.84205535e+02  5.70024122e+00;
+        6.52921018e-01  5.70024122e+00  6.96705364e-02
+    ]
+    cov_FD = [
+        1.81416101e+00  1.47395352e+01  1.80143316e-01;
+        1.47395352e+01  1.35810740e+02  1.77830488e+00;
+        1.80143316e-01  1.77830488e+00  2.47880242e-02
+    ]
+    mu_ND = [269.4700798008335, 142.5325406540759, 1.5044154304916701]
+    mu_FD = [275.9620956833391, 139.48001440119128, 1.4293719495540724]
+    reno_lsnl_pulls_ND = MvNormal(mu_ND, cov_ND)
+    reno_lsnl_pulls_FD = MvNormal(mu_FD, cov_FD)
 
-    reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.00033^2))
+    reno_lsnl_scale = Truncated(Normal(250, 40), 150, 350)
 
+    reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.005^2))
     # bg rates [per day]
     reno_acc_rate = MvNormal([2.30, 0.36], Diagonal([0.02, 0.01].^2))
     reno_fast_n_rate = MvNormal([1.74, 0.34], Diagonal([0.08, 0.02].^2))
@@ -356,8 +380,8 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
 
 
     def_params = get_params()
-    lsnl_scale_ND = lsnl(3.5, def_params.reno_lsnl_pulls_ND)
-    lsnl_scale_FD = lsnl(3.5, def_params.reno_lsnl_pulls_FD)
+    lsnl_scale_ND = alt_lsnl(3.5, def_params.reno_lsnl_pulls_ND)
+    lsnl_scale_FD = alt_lsnl(3.5, def_params.reno_lsnl_pulls_FD)
 
     lsnl_scale = [lsnl_scale_ND, lsnl_scale_FD]
 
@@ -404,6 +428,10 @@ Returns Q / Etrue as function of energy. Eq. (3) of PhysRevD.98.012002
 """
 function lsnl(Ep, params)
     return @. (params[1] - params[2]  / (1.0 - exp(-params[3] * Ep - params[4])))
+end
+
+function alt_lsnl(E, params)
+    return @. (params[1] - params[2] / (E + params[3]))
 end
 
 """
@@ -478,9 +506,8 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         main1, neq1, snf1, correction = flux_r(1)
         vcat([(main1 .* correction .+ neq1, snf1)],
              [(main .* correction .+ neq, snf) for (main, neq, snf, _) in (flux_r(r; correction) for r in 2:6)])
-        #vcat([(main1 .* correction) .+ neq1, snf1)],
-             #[(main .* correction) for (main, neq, snf, _) in (flux_r(r; correction) for r in 2:6)])
-        #     [(main .* correction .+ neq, snf) for (main, neq, snf, _) in (flux_r(r; correction) for r in 2:6)])
+        #vcat([(main1 .* correction, snf1)],
+        #     [(main .* correction, snf) for (main, neq, snf, _) in (flux_r(r; correction) for r in 2:6)])
     end
 
     # for standard three-flavour vacuum oscillations the closed form of P(ν̄e → ν̄e) is used (identical to osc_prob,
@@ -567,13 +594,15 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
             @inbounds for r in 1:6
                 flux_r, snf_r = fluxes[r]
                 @views @. interm_spec += (params.reno_thermal_power_scale[r] * flux_norm[r] * flux_r + spec_prefac_snf[r] * snf_r) * P[r]
+                # @views @. interm_spec += (params.reno_thermal_power_scale[r] * flux_norm[r] * flux_r) * P[r]
             end
             interm_spec .*= integral_weights
             spec = vec(sum(reshape(interm_spec, NQ, NFc), dims = 1))
-            E_vis_edges = lsnl(
-                fine_binning_Edep,
-                params[lsnl_pulls_symb[i]]
-            ) ./ params.reno_lsnl_scale .* fine_binning_Edep .* params.reno_energy_scale[i]
+            #E_vis_edges = alt_lsnl(
+            #    fine_binning_Edep,
+            #    params[lsnl_pulls_symb[i]]
+            #) ./ params.reno_lsnl_scale .* fine_binning_Edep .* params.reno_energy_scale[i]
+            E_vis_edges = fine_binning_Edep .* params.reno_energy_scale[i]
             # visible spectrum at E_fine
             evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec .* lsnl_mask, fine_binning_Edep)
             sigma_E = eres.(fine_binning_Edep_c)
@@ -610,6 +639,7 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         output = []
         for f in funcs
             push!(output, f[1](params) .+ f[2](params))
+            #push!(output, f(params))
         end
         expected = vcat(output...)
         λ = max.(expected, floatmin(Float64))
@@ -676,7 +706,6 @@ function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
                 livetime = assets.livetime_days[2]
                 i = 2
             end
-
             scale = assets.hist_to_count
             fillto = zeros(length(Ec))
             for bg in keys(bg_dict)
