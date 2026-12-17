@@ -36,20 +36,32 @@ function default_physics()
     (; osc, xsec, flux)
 end
 
-function configure(physics=default_physics(); datadir = @__DIR__, calibrate_lsnl = false)
+
+"""
+    configure(physics=default_physics(); detectors=:all, datadir = @__DIR__, calibrate_lsnl = false)
+
+Configure RENO. Use `detectors` to restrict the analysis to use only the near detector (:ND) or the far detector (:FD).
+Defaults to all detectors (:all). `calibrate_lsnl` overwrites this option and uses the far detector's prediction
+without oscillations to get a proxy for the lsnl conversion from number of photo electrons to prompt energy in MeV.
+"""
+function configure(physics=default_physics(); detectors=:all, datadir = @__DIR__, calibrate_lsnl = false)
     physics = (;physics.osc, physics.xsec, physics.flux)
-    assets = get_assets(datadir; calibrate_lsnl=calibrate_lsnl)
+    assets = get_assets(datadir; calibrate_lsnl=calibrate_lsnl, detectors=detectors)
+    if calibrate_lsnl
+        detectors = :FD
+    end
+    println(detectors)
     return RENO(
         physics = physics,
-        params = get_params(),
-        priors = get_priors(),
+        params = get_params(;detectors=detectors),
+        priors = get_priors(;detectors=detectors),
         assets = assets,
-        forward_model = get_forward_model(physics, assets; calibrate_lsnl=calibrate_lsnl),
-        plot = get_plot(physics, assets; calibrate_lsnl=calibrate_lsnl),
+        forward_model = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
+        plot = get_plot(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
     )
 end
 
-function get_params()
+function get_params(; detectors=:all)
 
     # background parameters
 
@@ -86,13 +98,10 @@ function get_params()
 
 
     reno_energy_scale = ones(2)
-
+    reno_lsnl_scale = ones(2) .* 260.0
+  
     reno_lsnl_pulls_ND = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
     reno_lsnl_pulls_FD = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
-
-
-    reno_lsnl_scale = ones(2) .* 260.0
-
 
     params = (;
         reno_lsnl_pulls_ND,
@@ -119,7 +128,7 @@ function get_params()
 
 end
 
-function get_priors()
+function get_priors(;detectors=:all)
 
     ## fission fraction scale
     data = YAML.load_file(joinpath(Newtrinos.dayabay_flux.datadir, "dayabay_data/parameters/reactor_fission_fractions_scale.yaml"), dicttype=OrderedDict{String,Any})
@@ -215,7 +224,7 @@ function get_priors()
 end
 
 
-function get_assets(datadir = @__DIR__; calibrate_lsnl = false)
+function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
     @info "Loading RENO data"
 
 
@@ -300,12 +309,16 @@ function get_assets(datadir = @__DIR__; calibrate_lsnl = false)
     bg_FD["lihe"] = df[!, 6] .* bin_width ./ 0.2
     bg_FD["cf"] = df[!, 7] .* bin_width ./ 0.2
 
-    if !calibrate_lsnl
+    if !calibrate_lsnl && detectors == :all
         observed = vcat(IBD_observed_ND, IBD_observed_FD)
-    else
+    elseif calibrate_lsnl
         # use far detector no-osc prediction as observed
         df = df=DataFrame(CSV.File(joinpath(datadir, "data/Fig8_far.csv"), delim=","))
         observed = convert(Vector{Int64}, round.(df[!, 4] .* hist_to_count))
+    elseif detectors == :ND
+        observed = IBD_observed_ND
+    elseif detectors == :FD
+        observed = IBD_observed_FD
     end
 
 
@@ -371,7 +384,7 @@ end
 
 const lsnl_min_energy = 0.7
 
-function get_forward_model(physics, assets; calibrate_lsnl = false)
+function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = false)
 
     layers = StructArray{Newtrinos.Layer}((radius = [6371.0], p_density = [RHO * YE], n_density = [RHO * (1 - YE)]))
 
@@ -450,7 +463,15 @@ function get_forward_model(physics, assets; calibrate_lsnl = false)
     load_factors = assets.reactors[!, :load_factor]
     nominal_thermal_power = assets.reactors[!, :Power_GW_th]
 
-    function get_counts(i, det)
+    function get_counts(det)
+        #i = 0
+        if det == :ND
+            i = 1
+        elseif det == :FD
+            i = 2
+        else
+            @error "This is not allowed"
+        end
         # get baselines to detector
         L = assets.reactors[!, "Baseline_$(String(det))"]
         baselines_km = L ./ 1e3
@@ -535,12 +556,18 @@ function get_forward_model(physics, assets; calibrate_lsnl = false)
         neutrino_counts
     end
 
-    if !calibrate_lsnl
-        funcs = [get_counts(i, det) for (i, det) in enumerate([:ND, :FD])]
+    dets = []
+    if calibrate_lsnl
+        push!(dets, :FD)
+    elseif detectors == :all
+        push!(dets, :ND)
+        push!(dets, :FD)
     else
-        # use FD and its no-osc prediction to calibrate the lsnl by fitting 
-        funcs = [get_counts(2, :FD)]
+        push!(dets, detectors)
     end
+
+    funcs = [get_counts(det) for det in dets]
+
     function forward_model(params)
         output = []
         for f in funcs
@@ -554,9 +581,10 @@ function get_forward_model(physics, assets; calibrate_lsnl = false)
     forward_model
 end
 
-function get_plot(physics, assets; calibrate_lsnl = false)
+function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
+    println("plotting ", detectors)
     function plot(params)
-        fwd = get_forward_model(physics, assets; calibrate_lsnl=calibrate_lsnl)
+        fwd = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl)
         f = Figure()
         axes = []
         axes_rel = []
@@ -565,13 +593,15 @@ function get_plot(physics, assets; calibrate_lsnl = false)
 
         push!(axes, Axis(f[1, 1],  ylabel="Counts / 0.2MeV"))
         push!(axes_rel, Axis(f[2, 1], ylabel="Observed/predicted", xlabel="Prompt energy [MeV]"))
-        if !calibrate_lsnl
+        if !calibrate_lsnl && detectors == :all
             push!(axes, Axis(f[1, 2], ylabel="Counts / 0.2MeV",))
             push!(axes_rel, Axis(f[2, 2], ylabel="Observed/predicted", xlabel="Prompt energy [MeV]"))
             push!(det, :ND)
             push!(det, :FD)
-        else
+        elseif calibrate_lsnl
             push!(det, :FD)
+        else
+            push!(det, detectors)
         end
         Ec = assets.Ec
 
@@ -580,13 +610,13 @@ function get_plot(physics, assets; calibrate_lsnl = false)
         s = sqrt.(var(sig))
         
         Ec = assets.Ec
-        for (det, ax, ax_rel) in zip(det, axes, axes_rel)
-            if det == :ND || calibrate_lsnl
+        for (c, (det, ax, ax_rel)) in enumerate(zip(det, axes, axes_rel))
+            if c == 1
                 _start = 1
                 _end = 26
             else
                 _start = 27
-                _end = 2 * 26
+                _end = 52
             end
             scatter!(ax, Ec, assets.observed[_start:_end] ./ assets.hist_to_count, color=:black, label="Observed")
             stephist!(ax, Ec, weights=m[_start:_end] ./ assets.hist_to_count, bins=assets.Ebins, label="Newtrinos.jl, signal")
