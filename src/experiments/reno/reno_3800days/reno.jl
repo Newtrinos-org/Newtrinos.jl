@@ -103,6 +103,12 @@ function get_params(; detectors=:all)
     reno_lsnl_pulls_ND = Float64[270.1, 1.701e-2, 1.161e-4, 1.794e-4]
     reno_lsnl_pulls_FD = Float64[275.9, 1.698e-2, 1.228e-4, 1.735e-4]
 
+    # bg rates [per day]
+    reno_acc_rate = Float64[2.30, 0.36]
+    reno_fast_n_rate = Float64[1.74, 0.34]
+    reno_cf_rate = Float64[0.07, 0.34]
+    reno_lihe_rate = Float64[4.97, 1.02]
+
     params = (;
         reno_lsnl_pulls_ND,
         reno_lsnl_pulls_FD,
@@ -118,6 +124,10 @@ function get_params(; detectors=:all)
         reno_hanbit_4_neq_scale,
         reno_hanbit_5_neq_scale,
         reno_hanbit_6_neq_scale,
+        reno_acc_rate,
+        reno_fast_n_rate,
+        reno_cf_rate,
+        reno_lihe_rate,
         reno_hanbit_1_fission_fractions,
         reno_hanbit_2_fission_fractions,
         reno_hanbit_3_fission_fractions,
@@ -199,6 +209,13 @@ function get_priors(;detectors=:all)
     reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.00033^2))
 
 
+    # bg rates [per day]
+    reno_acc_rate = MvNormal([2.30, 0.36], Diagonal([0.02, 0.01].^2))
+    reno_fast_n_rate = MvNormal([1.74, 0.34], Diagonal([0.08, 0.02].^2))
+    reno_cf_rate = MvNormal([0.07, 0.34], Diagonal([0.01, 0.04].^2))
+    reno_lihe_rate = MvNormal([4.97, 1.02], Diagonal([0.17, 0.12].^2))
+
+
     priors = (;
         reno_lsnl_pulls_ND,
         reno_lsnl_pulls_FD,
@@ -208,6 +225,10 @@ function get_priors(;detectors=:all)
         reno_thermal_power_scale,
         reno_snf_scale,
         reno_lsnl_scale,
+        reno_acc_rate,
+        reno_fast_n_rate,
+        reno_cf_rate,
+        reno_lihe_rate,
         reno_hanbit_1_neq_scale,
         reno_hanbit_2_neq_scale,
         reno_hanbit_3_neq_scale,
@@ -230,6 +251,8 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
 
     livetime_ND_days = 3307.25
     livetime_FD_days = 3737.85
+
+    livetime_days = [livetime_ND_days, livetime_FD_days]
 
     livetime_ND = livetime_ND_days * 60 * 60 * 24
     livetime_FD = livetime_FD_days * 60 * 60 * 24
@@ -293,10 +316,10 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
     hist_to_count = bin_width / 0.2
 
     bg_ND = OrderedDict()
-    bg_ND["fast_n"] = df[!, 4] .* bin_width ./ 0.2
-    bg_ND["acc"] = df[!, 5] .* bin_width ./ 0.2
-    bg_ND["lihe"] = df[!, 6] .* bin_width ./ 0.2
-    bg_ND["cf"] = df[!, 7] .* bin_width ./ 0.2
+    bg_ND["fast_n"] = df[!, 4] .* hist_to_count
+    bg_ND["acc"] = df[!, 5] .* hist_to_count
+    bg_ND["lihe"] = df[!, 6] .* hist_to_count
+    bg_ND["cf"] = df[!, 7] .* hist_to_count
 
     IBD_observed_ND = Int.(round.(df[!, 3] .* hist_to_count))
 
@@ -304,10 +327,21 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
     df = DataFrame(CSV.File(file, delim=","))
     IBD_observed_FD = Int.(round.(df[!, 3] .* hist_to_count))
     bg_FD = OrderedDict()
-    bg_FD["fast_n"] = df[!, 4] .* bin_width ./ 0.2
-    bg_FD["acc"] = df[!, 5] .* bin_width ./ 0.2
-    bg_FD["lihe"] = df[!, 6] .* bin_width ./ 0.2
-    bg_FD["cf"] = df[!, 7] .* bin_width ./ 0.2
+    bg_FD["fast_n"] = df[!, 4] .* hist_to_count
+    bg_FD["acc"] = df[!, 5] .* hist_to_count
+    bg_FD["lihe"] = df[!, 6] .* hist_to_count
+    bg_FD["cf"] = df[!, 7] .* hist_to_count
+
+    for k in keys(bg_ND)
+        @. IBD_observed_ND += Int(round(bg_ND[k]))
+        @. IBD_observed_FD += Int(round(bg_FD[k]))
+    end
+
+    #normalise counts to a shape
+    for k in keys(bg_FD)
+        bg_FD[k] ./= sum(bg_FD[k])
+        bg_ND[k] ./= sum(bg_ND[k])
+    end
 
     if !calibrate_lsnl && detectors == :all
         observed = vcat(IBD_observed_ND, IBD_observed_FD)
@@ -336,6 +370,7 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
         Ec,
         livetime_FD,
         livetime_ND,
+        livetime_days,
         annual_livetime_ND,
         annual_livetime_FD,
         hist_to_count,
@@ -472,6 +507,12 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         else
             @error "This is not allowed"
         end
+        #background dictionary
+        if det == :ND
+            bg_dict = assets.bg_ND
+        else
+            bg_dict = assets.bg_FD
+        end
         # get baselines to detector
         L = assets.reactors[!, "Baseline_$(String(det))"]
         baselines_km = L ./ 1e3
@@ -538,7 +579,7 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
             E_vis_edges = lsnl(
                 fine_binning_Edep,
                 params[lsnl_pulls_symb[i]]
-            ) ./ params.reno_lsnl_scale[i] .* fine_binning_Edep .* params.reno_energy_scale[i] # TODO: absorb conversion of photons to energy
+            ) ./ params.reno_lsnl_scale[i] .* fine_binning_Edep .* params.reno_energy_scale[i]
             # visible spectrum at E_fine
             # evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec, fine_binning_Edep)
             evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec .* lsnl_mask, fine_binning_Edep)
@@ -549,11 +590,15 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         end
 
         function background_counts(params)
-            return
+            _acc = bg_dict["acc"]
+            _fast_n = bg_dict["fast_n"]
+            _lihe = bg_dict["lihe"]
+            _cf = bg_dict["cf"]
+            return @. (_acc * params.reno_acc_rate[i] + _fast_n * params.reno_fast_n_rate[i] + _lihe * params.reno_lihe_rate[i] + _cf * params.reno_cf_rate[i]) * assets.livetime_days[i]
         end
         
         neutrino_counts(params) = neutrino_counts(params, reactor_fluxes(params), survival_probabilities(params))
-        neutrino_counts
+        neutrino_counts, background_counts
     end
 
     dets = []
@@ -571,7 +616,7 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
     function forward_model(params)
         output = []
         for f in funcs
-            push!(output, f(params))
+            push!(output, f[1](params) .+ f[2](params))
         end
         expected = vcat(output...)
         λ = max.(expected, floatmin(Float64))
@@ -608,8 +653,11 @@ function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
         sig = fwd(params)
         m = mean(sig)
         s = sqrt.(var(sig))
-        
+
         Ec = assets.Ec
+        Ebins = assets.Ebins
+        bin_width = diff(Ebins)
+        
         for (c, (det, ax, ax_rel)) in enumerate(zip(det, axes, axes_rel))
             if c == 1
                 _start = 1
@@ -618,12 +666,35 @@ function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
                 _start = 27
                 _end = 52
             end
+            # plot total model prediction and ratio observed/expected
             scatter!(ax, Ec, assets.observed[_start:_end] ./ assets.hist_to_count, color=:black, label="Observed")
             stephist!(ax, Ec, weights=m[_start:_end] ./ assets.hist_to_count, bins=assets.Ebins, label="Newtrinos.jl, signal")
-            barplot!(ax, Ec, (m.+s)[_start:_end] ./ assets.hist_to_count, width=diff(assets.Ebins), gap=0, fillto=(m .- s)[_start:_end] ./ assets.hist_to_count, alpha=0.5, label="standard deviation")
+            barplot!(ax, Ec, (m.+s)[_start:_end] ./ assets.hist_to_count, width=bin_width, gap=0, fillto=(m .- s)[_start:_end] ./ assets.hist_to_count, alpha=0.5, label="standard deviation")
             scatter!(ax_rel, Ec, (assets.observed ./ m)[_start:_end], color="black")
-            barplot!(ax_rel, Ec, 1.0 .+ (s ./ m)[_start:_end], width=diff(assets.Ebins), gap=0, fillto=1.0 .- (s./m)[_start:_end], alpha=0.5, label="Standard deviation")
+            barplot!(ax_rel, Ec, 1.0 .+ (s ./ m)[_start:_end], width=bin_width, gap=0, fillto=1.0 .- (s./m)[_start:_end], alpha=0.5, label="Standard deviation")
             hlines!(ax_rel, 1, label="Expected")
+            #plot background contribution
+            i = 0
+            if det == :ND
+                bg_dict = assets.bg_ND
+                livetime = assets.livetime_days[1]
+                i = 1
+            elseif det == :FD
+                bg_dict = assets.bg_FD
+                livetime = assets.livetime_days[2]
+                i = 2
+            end
+
+            scale = assets.hist_to_count
+            fillto = zeros(length(Ec))
+            for bg in keys(bg_dict)
+                par_key = Symbol("reno_$(bg)_rate")
+                counts = params[par_key][i] .* bg_dict[bg] ./ scale .* livetime
+                barplot!(ax, Ec, counts .+ fillto, width=bin_width, gap=0, fillto=fillto, label=bg)
+                @. fillto += counts / scale
+            end
+
+
             xlims!(ax, assets.Ebins[1], assets.Ebins[end])
             xlims!(ax_rel, assets.Ebins[1], assets.Ebins[end])
             if det == :ND
@@ -642,7 +713,7 @@ function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
         # relative deviation
         #=
         scatter!(ax2, Ec, assets.observed ./ m, color="black")
-        barplot!(ax2, Ec, 1 .+ s ./ m, width=diff(assets.Ebins), gap=0, fillto=1.0 .- s./m, alpha=0.5, label="Standard deviation")
+        barplot!(ax2, Ec, 1 .+ s ./ m, width=bin_width, gap=0, fillto=1.0 .- s./m, alpha=0.5, label="Standard deviation")
         hlines!(ax2, 1, label="Expected")
         axislegend(ax, position=:rt)
         =#
