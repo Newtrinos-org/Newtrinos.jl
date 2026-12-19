@@ -44,10 +44,10 @@ Configure RENO. Use `detectors` to restrict the analysis to use only the near de
 Defaults to all detectors (:all). `calibrate_lsnl` overwrites this option and uses the far detector's prediction
 without oscillations to get a proxy for the lsnl conversion from number of photo electrons to prompt energy in MeV.
 """
-function configure(physics=default_physics(); detectors=:all, datadir = @__DIR__, calibrate_lsnl = false)
+function configure(physics=default_physics(); detectors=:all, datadir = @__DIR__, calibrate_lsnl = false, use_background = false)
     @info "Configuring RENO $(detectors)"
     physics = (;physics.osc, physics.xsec, physics.flux)
-    assets = get_assets(datadir; calibrate_lsnl=calibrate_lsnl, detectors=detectors)
+    assets = get_assets(datadir; calibrate_lsnl=calibrate_lsnl, detectors=detectors, use_background=use_background)
     if calibrate_lsnl
         detectors = :FD
     end
@@ -56,8 +56,8 @@ function configure(physics=default_physics(); detectors=:all, datadir = @__DIR__
         params = get_params(),
         priors = get_priors(),
         assets = assets,
-        forward_model = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
-        plot = get_plot(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl),
+        forward_model = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl, use_background=use_background),
+        plot = get_plot(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl, use_background=use_background),
     )
 end
 
@@ -110,6 +110,8 @@ function get_params()
     reno_cf_rate = Float64[0.07, 0.34]
     reno_lihe_rate = Float64[4.97, 1.02]
 
+    reno_eres_scale = 1.0
+
     params = (;
         reno_lsnl_pulls_ND,
         reno_lsnl_pulls_FD,
@@ -118,6 +120,7 @@ function get_params()
         reno_signal_loss,
         reno_thermal_power_scale,
         reno_snf_scale,
+        reno_eres_scale,
         reno_lsnl_scale,
         reno_hanbit_1_neq_scale,
         reno_hanbit_2_neq_scale,
@@ -229,13 +232,15 @@ function get_priors()
 
     reno_lsnl_scale = Truncated(Normal(250, 40), 150, 350)
 
-    reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.005^2))
+    # TODO: make wider to accomodate lack of knowledge about load factors
+    reno_thermal_power_scale = MvNormal(ones(6), Diagonal(ones(6) .* 0.02^2))
     # bg rates [per day]
     reno_acc_rate = MvNormal([2.30, 0.36], Diagonal([0.02, 0.01].^2))
     reno_fast_n_rate = MvNormal([1.74, 0.34], Diagonal([0.08, 0.02].^2))
     reno_cf_rate = MvNormal([0.07, 0.34], Diagonal([0.01, 0.04].^2))
     reno_lihe_rate = MvNormal([4.97, 1.02], Diagonal([0.17, 0.12].^2))
 
+    reno_eres_scale = Normal(1.0, 0.05)
 
     priors = (;
         reno_lsnl_pulls_ND,
@@ -244,6 +249,7 @@ function get_priors()
         reno_efficiency,
         reno_signal_loss,
         reno_thermal_power_scale,
+        reno_eres_scale,
         reno_snf_scale,
         reno_lsnl_scale,
         reno_acc_rate,
@@ -266,7 +272,7 @@ function get_priors()
 end
 
 
-function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
+function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false, use_background = false)
     @info "Loading RENO data"
 
 
@@ -353,9 +359,11 @@ function get_assets(datadir = @__DIR__; detectors=:all, calibrate_lsnl = false)
     bg_FD["lihe"] = df[!, 6] .* hist_to_count
     bg_FD["cf"] = df[!, 7] .* hist_to_count
 
-    for k in keys(bg_ND)
-        @. IBD_observed_ND += Int(round(bg_ND[k]))
-        @. IBD_observed_FD += Int(round(bg_FD[k]))
+    if use_background
+        for k in keys(bg_ND)
+            @. IBD_observed_ND += Int(round(bg_ND[k]))
+            @. IBD_observed_FD += Int(round(bg_FD[k]))
+        end
     end
 
     #normalise counts to a shape
@@ -444,7 +452,7 @@ end
 
 const lsnl_min_energy = 0.7
 
-function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = false)
+function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = false, use_background = false)
 
     layers = StructArray{Newtrinos.Layer}((radius = [6371.0], p_density = [RHO * YE], n_density = [RHO * (1 - YE)]))
 
@@ -568,6 +576,7 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
                 eltype(params.reno_efficiency),
                 eltype(params.reno_thermal_power_scale),
                 eltype(params.reno_snf_scale),
+                eltype(params.reno_eres_scale),
                 eltype(params.reno_hanbit_1_neq_scale),
                 eltype(params.reno_hanbit_2_neq_scale),
                 eltype(params.reno_hanbit_3_neq_scale),
@@ -605,7 +614,7 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
             E_vis_edges = fine_binning_Edep .* params.reno_energy_scale[i]
             # visible spectrum at E_fine
             evis_spectrum = Newtrinos.Helpers.project_to_bins(E_vis_edges, spec .* lsnl_mask, fine_binning_Edep)
-            sigma_E = eres.(fine_binning_Edep_c)
+            sigma_E = eres.(fine_binning_Edep_c) .* params.reno_eres_scale
             erec_spectrum = Newtrinos.Helpers.smear_bin_centres(evis_spectrum, sigma_E, fine_binning_Edep)
             ana_counts = Newtrinos.Helpers.rebin(erec_spectrum, final_rebin_idx, length(assets.Ebins) - 1) .* params.reno_efficiency .* (1.0 - params.reno_signal_loss[i])
             return ana_counts
@@ -620,6 +629,9 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
         end
         
         neutrino_counts(params) = neutrino_counts(params, reactor_fluxes(params), survival_probabilities(params))
+        if calibrate_lsnl || !use_background
+            return neutrino_counts
+        end
         neutrino_counts, background_counts
     end
 
@@ -638,8 +650,11 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
     function forward_model(params)
         output = []
         for f in funcs
-            push!(output, f[1](params) .+ f[2](params))
-            #push!(output, f(params))
+            if use_background
+                push!(output, f[1](params) .+ f[2](params))
+            else
+                push!(output, f(params))
+            end
         end
         expected = vcat(output...)
         λ = max.(expected, floatmin(Float64))
@@ -649,9 +664,9 @@ function get_forward_model(physics, assets; detectors=:all, calibrate_lsnl = fal
     forward_model
 end
 
-function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
+function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false, use_background = false)
     function plot(params)
-        fwd = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl)
+        fwd = get_forward_model(physics, assets; detectors=detectors, calibrate_lsnl=calibrate_lsnl, use_background = use_background)
         f = Figure()
         axes = []
         axes_rel = []
@@ -708,11 +723,13 @@ function get_plot(physics, assets; detectors=:all, calibrate_lsnl = false)
             end
             scale = assets.hist_to_count
             fillto = zeros(length(Ec))
-            for bg in keys(bg_dict)
-                par_key = Symbol("reno_$(bg)_rate")
-                counts = params[par_key][i] .* bg_dict[bg] ./ scale .* livetime
-                barplot!(ax, Ec, counts .+ fillto, width=bin_width, gap=0, fillto=fillto, label=bg)
-                @. fillto += counts / scale
+            if use_background
+                for bg in keys(bg_dict)
+                    par_key = Symbol("reno_$(bg)_rate")
+                    counts = params[par_key][i] .* bg_dict[bg] ./ scale .* livetime
+                    barplot!(ax, Ec, counts .+ fillto, width=bin_width, gap=0, fillto=fillto, label=bg)
+                    @. fillto += counts / scale
+                end
             end
 
 
